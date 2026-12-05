@@ -1,4 +1,3 @@
-
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -8,24 +7,28 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Modal,
+  Image,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
   getBandRecords,
+  getBandRecord,
   BandRecord,
 } from "../../services/bandRecordService";
 
 const COLORS = {
-  background: "#F7F4F1",
+  background: "#EDE3DD", // beige rosé
   white: "#FFFFFF",
-  primary: "#C97965",
-  primaryLight: "#F9E8E3",
-  text: "#292524",
-  secondary: "#89817D",
-  border: "#EAE4DF",
+  primary: "#F26B1D", // orange vif
+  primaryLight: "#FCE5D4", // pêche clair
+  dark: "#8B3A0F", // brun foncé
+  text: "#5A2A0F", // brun très foncé
+  secondary: "#A08675", // brun clair
+  border: "#E6D8CE",
   green: "#648B69",
-  orange: "#D69A55",
-  red: "#D96C65",
+  orange: "#F59A4B",
+  red: "#E03A2F",
   blue: "#6488A8",
 };
 
@@ -35,6 +38,7 @@ type ReportCardProps = {
   subtitle: string;
   icon: keyof typeof Ionicons.glyphMap;
   color: string;
+  emoji: string;
 };
 
 const ReportCard = ({
@@ -43,8 +47,11 @@ const ReportCard = ({
   subtitle,
   icon,
   color,
+  emoji,
 }: ReportCardProps) => (
   <View style={styles.reportCard}>
+    <Text style={styles.reportWatermark}>{emoji}</Text>
+
     <View style={styles.reportCardHeader}>
       <View style={[styles.iconBox, { backgroundColor: `${color}18` }]}>
         <Ionicons name={icon} size={22} color={color} />
@@ -54,11 +61,29 @@ const ReportCard = ({
 
     <Text style={styles.cardValue}>{value}</Text>
     <Text style={styles.cardSubtitle}>{subtitle}</Text>
+
+    <View style={[styles.reportAccent, { backgroundColor: color }]} />
   </View>
 );
 
-const formatNumber = (value: number): string =>
-  value.toLocaleString("fr-FR");
+const DetailRow = ({ label, value }: { label: string; value: string }) => (
+  <View style={styles.detailRow}>
+    <Text style={styles.detailLabel}>{label}</Text>
+    <Text style={styles.detailValue}>{value}</Text>
+  </View>
+);
+
+// Titre de section illustré
+const SectionTitle = ({ emoji, title }: { emoji: string; title: string }) => (
+  <View style={styles.sectionRow}>
+    <View style={styles.sectionIcon}>
+      <Text style={styles.sectionEmoji}>{emoji}</Text>
+    </View>
+    <Text style={styles.sectionTitle}>{title}</Text>
+  </View>
+);
+
+const formatNumber = (value: number): string => value.toLocaleString("fr-FR");
 
 const formatDate = (value?: string): string => {
   if (!value) return "Date inconnue";
@@ -71,28 +96,93 @@ const formatDate = (value?: string): string => {
   return `${day}/${month}/${year}`;
 };
 
-export default function ReportsScreen() {
+const formatDetailNumber = (
+  value: number | string | null | undefined,
+  unit = "",
+): string => {
+  if (value === null || value === undefined || value === "") {
+    return "Non renseigné";
+  }
+
+  const number = Number(value);
+
+  if (Number.isNaN(number)) {
+    return `${value}${unit}`;
+  }
+
+  return `${number.toLocaleString("fr-FR")}${unit}`;
+};
+
+const formatDetailText = (value: string | null | undefined): string =>
+  value?.trim() || "Non renseigné";
+
+interface ReportsScreenProps {
+  farmId: number;
+}
+
+export default function ReportsScreen({ farmId }: ReportsScreenProps) {
   const [records, setRecords] = useState<BandRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
+  const [selectedRecord, setSelectedRecord] = useState<BandRecord | null>(null);
+
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+
   const loadReports = useCallback(async () => {
     try {
       setError("");
-      const data = await getBandRecords();
+
+      const data = await getBandRecords(farmId);
+
       setRecords(Array.isArray(data) ? data : []);
     } catch (err) {
+      console.error("Erreur chargement rapports :", err);
       setError("Impossible de charger les rapports. Vérifiez votre connexion.");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [farmId]);
 
   useEffect(() => {
+    setLoading(true);
+    setRecords([]);
+    setSelectedRecord(null);
     loadReports();
   }, [loadReports]);
+
+  // Ouvrir le détail complet d'un relevé
+  const openRecordDetails = async (record: BandRecord) => {
+    setSelectedRecord(record);
+    setDetailError("");
+    setDetailLoading(true);
+
+    try {
+      const completeRecord = await getBandRecord(record.id);
+
+      setSelectedRecord(completeRecord);
+    } catch (err: any) {
+      console.error(
+        "Erreur chargement détail relevé :",
+        err?.response?.data || err,
+      );
+
+      setDetailError(
+        "Impossible de récupérer les détails complets. Les informations disponibles dans la liste restent affichées.",
+      );
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const closeRecordDetails = () => {
+    setSelectedRecord(null);
+    setDetailError("");
+    setDetailLoading(false);
+  };
 
   const summary = useMemo(() => {
     const totalMortalite = records.reduce(
@@ -125,12 +215,12 @@ export default function ReportsScreen() {
       0,
     );
 
-    const vaccinations = records.filter(
-      (record) => Boolean(record.vaccination?.trim()),
+    const vaccinations = records.filter((record) =>
+      Boolean(record.vaccination?.trim()),
     ).length;
 
-    const traitements = records.filter(
-      (record) => Boolean(record.traitement?.trim()),
+    const traitements = records.filter((record) =>
+      Boolean(record.traitement?.trim()),
     ).length;
 
     const observations = records.filter(
@@ -149,10 +239,7 @@ export default function ReportsScreen() {
       const bandId = Number(record.bandId ?? record.band?.id);
 
       if (bandId && !effectifs.has(bandId)) {
-        effectifs.set(
-          bandId,
-          Number(record.effectif_restant) || 0,
-        );
+        effectifs.set(bandId, Number(record.effectif_restant) || 0);
       }
     });
 
@@ -160,8 +247,6 @@ export default function ReportsScreen() {
       (sum, value) => sum + value,
       0,
     );
-
-    const latestRecord = latestRecords[0];
 
     return {
       totalMortalite,
@@ -176,7 +261,6 @@ export default function ReportsScreen() {
       totalEffectif,
       nombreBandes: effectifs.size,
       latestRecords: latestRecords.slice(0, 10),
-      latestRecord,
     };
   }, [records]);
 
@@ -197,11 +281,10 @@ export default function ReportsScreen() {
   if (error) {
     return (
       <View style={styles.centered}>
-        <Ionicons
-          name="cloud-offline-outline"
-          size={42}
-          color={COLORS.red}
-        />
+        <View style={styles.emptyIllustration}>
+          <Text style={styles.emptyEmoji}>📊</Text>
+        </View>
+
         <Text style={styles.errorText}>{error}</Text>
 
         <TouchableOpacity style={styles.retryButton} onPress={loadReports}>
@@ -212,224 +295,441 @@ export default function ReportsScreen() {
   }
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          tintColor={COLORS.primary}
-        />
-      }
-    >
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>Rapports</Text>
-          <Text style={styles.subtitle}>
-            Synthèse des activités de votre élevage
+    <>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={COLORS.primary}
+            colors={[COLORS.primary]}
+          />
+        }
+      >
+        {/* Bandeau illustré */}
+        <View style={styles.hero}>
+          <View style={styles.heroCircleLarge} />
+          <View style={styles.heroCircleSmall} />
+
+          <View style={styles.heroTextBlock}>
+            <Text style={styles.title}>Rapports</Text>
+            <Text style={styles.subtitle}>
+              Synthèse des activités de votre élevage
+            </Text>
+          </View>
+
+          <View style={styles.heroIllustration}>
+            <View style={styles.heroBigCircle}>
+              <Text style={styles.heroBigEmoji}>📊</Text>
+            </View>
+            <Text style={styles.heroFloatChicken}>🐔</Text>
+            <Text style={styles.heroFloatEgg}>🥚</Text>
+          </View>
+        </View>
+
+        <View style={styles.infoBanner}>
+          <View style={styles.infoIcon}>
+            <Ionicons
+              name="information-circle-outline"
+              size={21}
+              color={COLORS.primary}
+            />
+          </View>
+          <Text style={styles.infoText}>
+            Les statistiques sont calculées à partir des relevés enregistrés.
+            Appuyez sur un relevé pour consulter son contenu complet.
           </Text>
         </View>
 
-        <View style={styles.headerIcon}>
-          <Ionicons
-            name="bar-chart-outline"
-            size={27}
-            color={COLORS.primary}
+        <SectionTitle emoji="📈" title="Vue générale" />
+
+        <View style={styles.cardsGrid}>
+          <ReportCard
+            title="Effectif actuel"
+            value={formatNumber(summary.totalEffectif)}
+            subtitle={`${summary.nombreBandes} bande(s) avec relevés`}
+            icon="people-outline"
+            color={COLORS.blue}
+            emoji="🐔"
+          />
+
+          <ReportCard
+            title="Mortalité"
+            value={formatNumber(summary.totalMortalite)}
+            subtitle="Total des mortalités relevées"
+            icon="alert-circle-outline"
+            color={COLORS.red}
+            emoji="📉"
+          />
+
+          <ReportCard
+            title="Production"
+            value={formatNumber(summary.totalAlveoles)}
+            subtitle="Alvéoles collectées"
+            icon="egg-outline"
+            color={COLORS.green}
+            emoji="🥚"
+          />
+
+          <ReportCard
+            title="Alimentation"
+            value={`${formatNumber(summary.totalSacs)} sacs`}
+            subtitle={`${formatNumber(summary.totalAliment)} kg consommés`}
+            icon="leaf-outline"
+            color={COLORS.orange}
+            emoji="🌾"
           />
         </View>
-      </View>
 
-      <View style={styles.infoBanner}>
-        <Ionicons
-          name="information-circle-outline"
-          size={21}
-          color={COLORS.primary}
-        />
-        <Text style={styles.infoText}>
-          Les statistiques sont calculées à partir des relevés enregistrés.
-        </Text>
-      </View>
+        <SectionTitle emoji="🥚" title="Rapport de production" />
 
-      <Text style={styles.sectionTitle}>Vue générale</Text>
-
-      <View style={styles.cardsGrid}>
-        <ReportCard
-          title="Effectif actuel"
-          value={formatNumber(summary.totalEffectif)}
-          subtitle={`${summary.nombreBandes} bande(s) avec relevés`}
-          icon="people-outline"
-          color={COLORS.blue}
-        />
-
-        <ReportCard
-          title="Mortalité"
-          value={formatNumber(summary.totalMortalite)}
-          subtitle="Total des mortalités relevées"
-          icon="alert-circle-outline"
-          color={COLORS.red}
-        />
-
-        <ReportCard
-          title="Production"
-          value={formatNumber(summary.totalAlveoles)}
-          subtitle="Alvéoles collectées"
-          icon="egg-outline"
-          color={COLORS.green}
-        />
-
-        <ReportCard
-          title="Alimentation"
-          value={`${formatNumber(summary.totalSacs)} sacs`}
-          subtitle={`${formatNumber(summary.totalAliment)} kg consommés`}
-          icon="leaf-outline"
-          color={COLORS.orange}
-        />
-      </View>
-
-      <Text style={styles.sectionTitle}>Rapport de production</Text>
-
-      <View style={styles.detailCard}>
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Total des alvéoles</Text>
-          <Text style={styles.detailValue}>
-            {formatNumber(summary.totalAlveoles)}
-          </Text>
-        </View>
-
-        <View style={styles.separator} />
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Nombre de relevés</Text>
-          <Text style={styles.detailValue}>
-            {formatNumber(records.length)}
-          </Text>
-        </View>
-      </View>
-
-      <Text style={styles.sectionTitle}>Rapport d'alimentation</Text>
-
-      <View style={styles.detailCard}>
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Sacs consommés</Text>
-          <Text style={styles.detailValue}>
-            {formatNumber(summary.totalSacs)}
-          </Text>
-        </View>
-
-        <View style={styles.separator} />
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Aliments consommés</Text>
-          <Text style={styles.detailValue}>
-            {formatNumber(summary.totalAliment)} kg
-          </Text>
-        </View>
-
-        <View style={styles.separator} />
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Eau consommée</Text>
-          <Text style={styles.detailValue}>
-            {formatNumber(summary.totalEau)} L
-          </Text>
-        </View>
-      </View>
-
-      <Text style={styles.sectionTitle}>Rapport sanitaire</Text>
-
-      <View style={styles.detailCard}>
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Vaccinations renseignées</Text>
-          <Text style={styles.detailValue}>
-            {formatNumber(summary.vaccinations)}
-          </Text>
-        </View>
-
-        <View style={styles.separator} />
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Traitements renseignés</Text>
-          <Text style={styles.detailValue}>
-            {formatNumber(summary.traitements)}
-          </Text>
-        </View>
-
-        <View style={styles.separator} />
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Observations sanitaires</Text>
-          <Text style={styles.detailValue}>
-            {formatNumber(summary.observations)}
-          </Text>
-        </View>
-
-        <View style={styles.separator} />
-
-        <View style={styles.detailRow}>
-          <Text style={styles.detailLabel}>Mortalité enregistrée</Text>
-          <Text style={[styles.detailValue, { color: COLORS.red }]}>
-            {formatNumber(summary.totalMortalite)}
-          </Text>
-        </View>
-      </View>
-
-      <Text style={styles.sectionTitle}>Derniers relevés</Text>
-
-      {summary.latestRecords.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <Ionicons
-            name="document-text-outline"
-            size={35}
-            color={COLORS.secondary}
+        <View style={styles.detailCard}>
+          <DetailRow
+            label="Total des alvéoles"
+            value={formatNumber(summary.totalAlveoles)}
           />
-          <Text style={styles.emptyText}>
-            Aucun relevé disponible pour le moment.
-          </Text>
+
+          <View style={styles.separator} />
+
+          <DetailRow
+            label="Nombre de relevés"
+            value={formatNumber(records.length)}
+          />
         </View>
-      ) : (
-        summary.latestRecords.map((record) => (
-          <View key={record.id} style={styles.recordCard}>
-            <View style={styles.recordHeader}>
-              <View>
-                <Text style={styles.recordTitle}>
-                  {record.band?.nom || `Bande ${record.bandId ?? record.band?.id ?? ""}`}
+
+        <SectionTitle emoji="🌾" title="Rapport d'alimentation" />
+
+        <View style={styles.detailCard}>
+          <DetailRow
+            label="Sacs consommés"
+            value={formatNumber(summary.totalSacs)}
+          />
+
+          <View style={styles.separator} />
+
+          <DetailRow
+            label="Aliments consommés"
+            value={`${formatNumber(summary.totalAliment)} kg`}
+          />
+
+          <View style={styles.separator} />
+
+          <DetailRow
+            label="Eau consommée"
+            value={`${formatNumber(summary.totalEau)} L`}
+          />
+        </View>
+
+        <SectionTitle emoji="💉" title="Rapport sanitaire" />
+
+        <View style={styles.detailCard}>
+          <DetailRow
+            label="Vaccinations renseignées"
+            value={formatNumber(summary.vaccinations)}
+          />
+
+          <View style={styles.separator} />
+
+          <DetailRow
+            label="Traitements renseignés"
+            value={formatNumber(summary.traitements)}
+          />
+
+          <View style={styles.separator} />
+
+          <DetailRow
+            label="Observations sanitaires"
+            value={formatNumber(summary.observations)}
+          />
+
+          <View style={styles.separator} />
+
+          <DetailRow
+            label="Mortalité enregistrée"
+            value={formatNumber(summary.totalMortalite)}
+          />
+        </View>
+
+        <SectionTitle emoji="📋" title="Derniers relevés" />
+
+        {summary.latestRecords.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIllustration}>
+              <Text style={styles.emptyEmoji}>📋</Text>
+            </View>
+            <Text style={styles.emptyText}>
+              Aucun relevé disponible pour le moment.
+            </Text>
+          </View>
+        ) : (
+          summary.latestRecords.map((record) => (
+            <TouchableOpacity
+              key={record.id}
+              style={styles.recordCard}
+              activeOpacity={0.8}
+              onPress={() => openRecordDetails(record)}
+            >
+              <View style={styles.recordHeader}>
+                <View style={styles.recordIcon}>
+                  <Text style={styles.recordEmoji}>🐥</Text>
+                </View>
+
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.recordTitle}>
+                    {record.band?.nom ||
+                      `Bande ${record.bandId ?? record.band?.id ?? ""}`}
+                  </Text>
+
+                  <Text style={styles.recordDate}>
+                    {formatDate(record.date_releve)}
+                  </Text>
+                </View>
+
+                <Ionicons
+                  name="chevron-forward-circle"
+                  size={27}
+                  color={COLORS.primary}
+                />
+              </View>
+
+              <View style={styles.recordStats}>
+                <Text style={styles.recordStat}>
+                  Effectif :{" "}
+                  {formatNumber(Number(record.effectif_restant) || 0)}
                 </Text>
-                <Text style={styles.recordDate}>
-                  {formatDate(record.date_releve)}
+
+                <Text style={styles.recordStat}>
+                  Mortalité : {formatNumber(Number(record.mortalite_jour) || 0)}
+                </Text>
+
+                <Text style={styles.recordStat}>
+                  Alvéoles :{" "}
+                  {formatNumber(Number(record.alveoles_collectees) || 0)}
                 </Text>
               </View>
 
-              <Ionicons
-                name="document-text-outline"
-                size={23}
-                color={COLORS.primary}
-              />
+              <Text style={styles.detailHint}>
+                Appuyer pour voir le relevé complet
+              </Text>
+            </TouchableOpacity>
+          ))
+        )}
+
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>Elevage+ · Rapports de gestion</Text>
+        </View>
+      </ScrollView>
+
+      {/* FENÊTRE DE DÉTAIL DU RELEVÉ */}
+      <Modal
+        visible={selectedRecord !== null}
+        animationType="slide"
+        transparent
+        onRequestClose={closeRecordDetails}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalIcon}>
+                <Text style={styles.modalEmoji}>📋</Text>
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle}>Détails du relevé</Text>
+
+                <Text style={styles.modalSubtitle}>
+                  {selectedRecord?.band?.nom ||
+                    `Bande ${selectedRecord?.bandId ?? selectedRecord?.band?.id ?? ""}`}
+                  {" · "}
+                  {formatDate(selectedRecord?.date_releve)}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                onPress={closeRecordDetails}
+                style={styles.closeButton}
+              >
+                <Ionicons name="close" size={25} color={COLORS.text} />
+              </TouchableOpacity>
             </View>
 
-            <View style={styles.recordStats}>
-              <Text style={styles.recordStat}>
-                Effectif : {formatNumber(Number(record.effectif_restant) || 0)}
-              </Text>
-              <Text style={styles.recordStat}>
-                Mortalité : {formatNumber(Number(record.mortalite_jour) || 0)}
-              </Text>
-              <Text style={styles.recordStat}>
-                Alvéoles : {formatNumber(Number(record.alveoles_collectees) || 0)}
-              </Text>
-            </View>
+            {detailLoading && (
+              <View style={styles.detailLoading}>
+                <ActivityIndicator size="large" color={COLORS.primary} />
+                <Text style={styles.loadingText}>
+                  Chargement du contenu complet...
+                </Text>
+              </View>
+            )}
+
+            {detailError !== "" && (
+              <View style={styles.detailWarning}>
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={19}
+                  color={COLORS.orange}
+                />
+                <Text style={styles.detailWarningText}>{detailError}</Text>
+              </View>
+            )}
+
+            {selectedRecord && (
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.modalContent}
+              >
+                <Text style={styles.detailSectionTitle}>
+                  INFORMATIONS GÉNÉRALES
+                </Text>
+
+                <DetailRow
+                  label="Bande"
+                  value={
+                    selectedRecord.band?.nom ||
+                    `Bande ${selectedRecord.bandId ?? selectedRecord.band?.id ?? ""}`
+                  }
+                />
+
+                <DetailRow
+                  label="Date du relevé"
+                  value={formatDate(selectedRecord.date_releve)}
+                />
+
+                <DetailRow
+                  label="Âge de la bande"
+                  value={formatDetailNumber(selectedRecord.age_jours, " jours")}
+                />
+
+                <DetailRow
+                  label="Semaine"
+                  value={formatDetailNumber(selectedRecord.semaine)}
+                />
+
+                <View style={styles.detailSeparator} />
+
+                <Text style={styles.detailSectionTitle}>
+                  EFFECTIFS ET MORTALITÉ
+                </Text>
+
+                <DetailRow
+                  label="Effectif restant"
+                  value={formatDetailNumber(selectedRecord.effectif_restant)}
+                />
+
+                <DetailRow
+                  label="Mortalité du jour"
+                  value={formatDetailNumber(selectedRecord.mortalite_jour)}
+                />
+
+                <DetailRow
+                  label="Autres sorties"
+                  value={formatDetailNumber(selectedRecord.autres_sorties)}
+                />
+
+                <View style={styles.detailSeparator} />
+
+                <Text style={styles.detailSectionTitle}>PRODUCTION</Text>
+
+                <DetailRow
+                  label="Alvéoles collectées"
+                  value={formatDetailNumber(selectedRecord.alveoles_collectees)}
+                />
+
+                <View style={styles.detailSeparator} />
+
+                <Text style={styles.detailSectionTitle}>
+                  ALIMENTATION ET EAU
+                </Text>
+
+                <DetailRow
+                  label="Nombre de sacs consommés"
+                  value={formatDetailNumber(selectedRecord.nombre_sacs)}
+                />
+
+                <DetailRow
+                  label="Poids de l'aliment"
+                  value={formatDetailNumber(
+                    selectedRecord.quantite_aliment_kg,
+                    " kg",
+                  )}
+                />
+
+                <DetailRow
+                  label="Eau consommée"
+                  value={formatDetailNumber(selectedRecord.eau_litres, " L")}
+                />
+
+                <View style={styles.detailSeparator} />
+
+                <Text style={styles.detailSectionTitle}>SUIVI SANITAIRE</Text>
+
+                <DetailRow
+                  label="Vaccination"
+                  value={formatDetailText(selectedRecord.vaccination)}
+                />
+
+                <DetailRow
+                  label="Traitement"
+                  value={formatDetailText(selectedRecord.traitement)}
+                />
+
+                <DetailRow
+                  label="Observations sanitaires"
+                  value={formatDetailText(selectedRecord.observations_sante)}
+                />
+
+                <View style={styles.detailSeparator} />
+
+                <Text style={styles.detailSectionTitle}>
+                  OBSERVATIONS GÉNÉRALES
+                </Text>
+
+                <View style={styles.observationBox}>
+                  <Text style={styles.observationText}>
+                    {formatDetailText(selectedRecord.observations)}
+                  </Text>
+                </View>
+
+                {!!selectedRecord.photoUrl && (
+                  <>
+                    <Text style={styles.detailSectionTitle}>
+                      PHOTO DU RELEVÉ
+                    </Text>
+
+                    <Image
+                      source={{ uri: selectedRecord.photoUrl }}
+                      style={styles.recordPhoto}
+                      resizeMode="cover"
+                    />
+                  </>
+                )}
+              </ScrollView>
+            )}
+
+            <TouchableOpacity
+              style={styles.closeModalButton}
+              onPress={closeRecordDetails}
+            >
+              <Text style={styles.closeModalButtonText}>Fermer</Text>
+            </TouchableOpacity>
           </View>
-        ))
-      )}
-
-      <View style={styles.footer}>
-        <Text style={styles.footerText}>
-          Elevage+ · Rapports de gestion
-        </Text>
-      </View>
-    </ScrollView>
+        </View>
+      </Modal>
+    </>
   );
 }
+
+// Ombre douce commune aux cartes.
+const softShadow = {
+  shadowColor: "#8B3A0F",
+  shadowOffset: { width: 0, height: 6 },
+  shadowOpacity: 0.1,
+  shadowRadius: 14,
+  elevation: 3,
+} as const;
 
 const styles = StyleSheet.create({
   container: {
@@ -437,7 +737,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   content: {
-    padding: 18,
+    padding: 20,
     paddingBottom: 35,
   },
   centered: {
@@ -457,62 +757,136 @@ const styles = StyleSheet.create({
     marginTop: 15,
   },
   retryButton: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.dark,
     paddingHorizontal: 25,
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: 14,
     marginTop: 18,
   },
   retryText: {
     color: COLORS.white,
-    fontWeight: "700",
+    fontWeight: "800",
   },
-  header: {
+
+  /* Bandeau */
+  hero: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 18,
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 26,
+    padding: 20,
+    marginBottom: 14,
+    overflow: "hidden",
   },
+  heroCircleLarge: {
+    position: "absolute",
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: "rgba(242, 107, 29, 0.12)",
+    right: -45,
+    top: -55,
+  },
+  heroCircleSmall: {
+    position: "absolute",
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(255, 255, 255, 0.55)",
+    left: -22,
+    bottom: -26,
+  },
+  heroTextBlock: { flex: 1, paddingRight: 8 },
   title: {
     fontSize: 25,
-    fontWeight: "800",
+    fontWeight: "900",
     color: COLORS.text,
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: 12,
     color: COLORS.secondary,
-    marginTop: 5,
+    marginTop: 6,
+    lineHeight: 18,
   },
-  headerIcon: {
-    width: 50,
-    height: 50,
-    borderRadius: 15,
+  heroIllustration: {
+    width: 92,
+    height: 92,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroBigCircle: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: COLORS.white,
+    alignItems: "center",
+    justifyContent: "center",
+    ...softShadow,
+  },
+  heroBigEmoji: { fontSize: 38 },
+  heroFloatChicken: {
+    position: "absolute",
+    fontSize: 22,
+    left: -6,
+    bottom: 4,
+  },
+  heroFloatEgg: {
+    position: "absolute",
+    fontSize: 20,
+    right: -2,
+    top: 0,
+  },
+
+  infoBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: COLORS.white,
+    padding: 14,
+    borderRadius: 20,
+    marginBottom: 20,
+    gap: 11,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  infoIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     backgroundColor: COLORS.primaryLight,
     alignItems: "center",
     justifyContent: "center",
   },
-  infoBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: COLORS.primaryLight,
-    padding: 13,
-    borderRadius: 12,
-    marginBottom: 23,
-    gap: 9,
-  },
   infoText: {
     flex: 1,
-    color: COLORS.text,
-    fontSize: 12,
-    lineHeight: 18,
+    color: COLORS.secondary,
+    fontSize: 11,
+    lineHeight: 17,
   },
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: COLORS.text,
+
+  /* Sections */
+  sectionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
     marginBottom: 12,
     marginTop: 8,
   },
+  sectionIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sectionEmoji: { fontSize: 19 },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: "900",
+    color: COLORS.text,
+  },
+
+  /* Cartes de synthèse */
   cardsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -520,13 +894,30 @@ const styles = StyleSheet.create({
     marginBottom: 22,
   },
   reportCard: {
-    width: "48%",
+    width: "47.5%",
     flexGrow: 1,
     backgroundColor: COLORS.white,
-    padding: 14,
-    borderRadius: 15,
+    padding: 15,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: COLORS.border,
+    overflow: "hidden",
+    ...softShadow,
+  },
+  reportWatermark: {
+    position: "absolute",
+    right: -4,
+    bottom: -6,
+    fontSize: 54,
+    opacity: 0.12,
+  },
+  reportAccent: {
+    position: "absolute",
+    left: 0,
+    bottom: 0,
+    height: 4,
+    width: "38%",
+    borderTopRightRadius: 4,
   },
   reportCardHeader: {
     flexDirection: "row",
@@ -535,9 +926,9 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   iconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
+    width: 38,
+    height: 38,
+    borderRadius: 13,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -549,26 +940,30 @@ const styles = StyleSheet.create({
   },
   cardValue: {
     color: COLORS.text,
-    fontSize: 21,
-    fontWeight: "800",
+    fontSize: 22,
+    fontWeight: "900",
   },
   cardSubtitle: {
     color: COLORS.secondary,
     fontSize: 11,
     marginTop: 5,
+    marginBottom: 6,
   },
+
+  /* Détails */
   detailCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 15,
+    borderRadius: 22,
     padding: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
     marginBottom: 20,
+    ...softShadow,
   },
   detailRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "flex-start",
     paddingVertical: 10,
     gap: 12,
   },
@@ -578,30 +973,44 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   detailValue: {
+    flex: 1,
     color: COLORS.text,
     fontWeight: "800",
-    fontSize: 14,
+    fontSize: 13,
+    textAlign: "right",
   },
   separator: {
     height: 1,
     backgroundColor: COLORS.border,
   },
+
+  /* Relevés */
   recordCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 14,
-    padding: 15,
+    borderRadius: 22,
+    padding: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
-    marginBottom: 10,
+    marginBottom: 12,
+    ...softShadow,
   },
   recordHeader: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    gap: 12,
   },
+  recordIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  recordEmoji: { fontSize: 22 },
   recordTitle: {
     fontSize: 15,
-    fontWeight: "800",
+    fontWeight: "900",
     color: COLORS.text,
   },
   recordDate: {
@@ -612,22 +1021,43 @@ const styles = StyleSheet.create({
   recordStats: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 10,
+    gap: 8,
     marginTop: 14,
   },
   recordStat: {
     color: COLORS.secondary,
     fontSize: 11,
     backgroundColor: COLORS.background,
-    padding: 8,
-    borderRadius: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    overflow: "hidden",
   },
+  detailHint: {
+    color: COLORS.primary,
+    fontSize: 11,
+    fontWeight: "800",
+    marginTop: 12,
+  },
+
+  /* États vides */
   emptyCard: {
     backgroundColor: COLORS.white,
     padding: 25,
-    borderRadius: 14,
+    borderRadius: 22,
     alignItems: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
+  emptyIllustration: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyEmoji: { fontSize: 34 },
   emptyText: {
     color: COLORS.secondary,
     textAlign: "center",
@@ -640,5 +1070,123 @@ const styles = StyleSheet.create({
   footerText: {
     color: COLORS.secondary,
     fontSize: 11,
+  },
+
+  /* Fenêtre des détails */
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(60, 25, 8, 0.5)",
+    justifyContent: "center",
+    padding: 12,
+  },
+  modalCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 26,
+    maxHeight: "94%",
+    padding: 18,
+    overflow: "hidden",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    gap: 11,
+  },
+  modalIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalEmoji: { fontSize: 22 },
+  modalTitle: {
+    fontSize: 19,
+    fontWeight: "900",
+    color: COLORS.text,
+  },
+  modalSubtitle: {
+    fontSize: 12,
+    color: COLORS.secondary,
+    marginTop: 5,
+  },
+  closeButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: COLORS.background,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  detailLoading: {
+    alignItems: "center",
+    paddingVertical: 18,
+  },
+  modalContent: {
+    paddingTop: 12,
+    paddingBottom: 15,
+  },
+  detailSectionTitle: {
+    color: COLORS.primary,
+    fontSize: 12,
+    fontWeight: "900",
+    letterSpacing: 0.7,
+    marginTop: 17,
+    marginBottom: 5,
+  },
+  detailSeparator: {
+    height: 1,
+    backgroundColor: COLORS.border,
+    marginTop: 8,
+    marginBottom: 5,
+  },
+  observationBox: {
+    backgroundColor: COLORS.background,
+    borderRadius: 14,
+    padding: 13,
+    marginTop: 5,
+  },
+  observationText: {
+    color: COLORS.text,
+    fontSize: 13,
+    lineHeight: 21,
+  },
+  recordPhoto: {
+    width: "100%",
+    height: 210,
+    borderRadius: 16,
+    marginTop: 8,
+    backgroundColor: COLORS.background,
+  },
+  detailWarning: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FDEBD6",
+    padding: 10,
+    borderRadius: 12,
+    marginTop: 12,
+    gap: 8,
+  },
+  detailWarningText: {
+    flex: 1,
+    color: COLORS.text,
+    fontSize: 11,
+    lineHeight: 17,
+  },
+  closeModalButton: {
+    backgroundColor: COLORS.dark,
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: "center",
+    marginTop: 10,
+  },
+  closeModalButtonText: {
+    color: COLORS.white,
+    fontWeight: "800",
+    fontSize: 14,
   },
 });

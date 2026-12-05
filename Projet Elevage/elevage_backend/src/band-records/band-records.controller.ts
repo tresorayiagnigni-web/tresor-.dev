@@ -9,12 +9,9 @@ import {
   ParseIntPipe,
   UseGuards,
   Req,
+  Query,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiTags,
-  ApiOperation,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags, ApiOperation } from '@nestjs/swagger';
 
 import type { Request } from 'express';
 
@@ -48,8 +45,12 @@ export class BandRecordsController {
   }
 
   @Get()
-  findAll(@Req() req: AuthenticatedRequest) {
-    return this.bandRecordsService.findAll(req.user);
+  findAll(
+    @Req() req: AuthenticatedRequest,
+    @Query('farmId', new ParseIntPipe({ optional: true }))
+    farmId?: number,
+  ) {
+    return this.bandRecordsService.findAll(req.user, farmId);
   }
 
   @Get(':id')

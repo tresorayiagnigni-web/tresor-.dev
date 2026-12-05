@@ -57,6 +57,23 @@ export class UsersService {
     });
   }
 
+  // Récupérer uniquement les employés affectés à une exploitation
+  async findByFarmId(farmId: number): Promise<User[]> {
+    return this.usersRepository
+      .createQueryBuilder('user')
+      .innerJoin(
+        'band_employees',
+        'affectation',
+        'affectation.userId = user.id',
+      )
+      .innerJoin('bands', 'band', 'band.id = affectation.bandId')
+      .where('band.farmId = :farmId', { farmId })
+      .andWhere('user.role = :role', { role: UserRole.EMPLOYEE })
+      .distinct(true)
+      .orderBy('user.cree_le', 'DESC')
+      .getMany();
+  }
+
   // Récupérer un employé
   async findEmployeeById(id: number): Promise<User> {
     const user = await this.usersRepository.findOne({
@@ -192,5 +209,31 @@ export class UsersService {
     return {
       message: 'Compte employé restauré avec succès.',
     };
+  }
+
+  // Enregistrer ou révoquer le Refresh Token d'un utilisateur
+  async updateRefreshTokenHash(
+    userId: number,
+    refreshTokenHash: string | null,
+  ): Promise<void> {
+    await this.usersRepository.update(
+      { id: userId },
+      { refresh_token_hash: refreshTokenHash },
+    );
+  }
+
+  // Récupérer un utilisateur avec son hash
+  async findByIdWithRefreshTokenHash(id: number): Promise<User | null> {
+    return this.usersRepository.findOne({
+      where: { id },
+      select: {
+        id: true,
+        nom: true,
+        email: true,
+        role: true,
+        status: true,
+        refresh_token_hash: true,
+      },
+    });
   }
 }

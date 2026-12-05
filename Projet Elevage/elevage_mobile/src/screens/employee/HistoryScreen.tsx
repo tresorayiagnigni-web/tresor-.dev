@@ -1,4 +1,3 @@
-
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -9,33 +8,40 @@ import {
   Text,
   TouchableOpacity,
   View,
-    Modal,
+  Modal,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-import {
-  BandRecord,
-  getBandRecords,
-} from "../../services/bandRecordService";
+import { BandRecord, getBandRecords } from "../../services/bandRecordService";
 
 const COLORS = {
-  background: "#F7F4F1",
+  primary: "#F26B1D",
+  primaryLight: "#FCE5D4",
+  dark: "#8B3A0F",
+  background: "#EDE3DD",
   white: "#FFFFFF",
-  primary: "#C97965",
-  primaryLight: "#F9E8E3",
-  text: "#292524",
-  secondary: "#89817D",
-  border: "#EAE4DF",
+  text: "#5A2A0F",
+  muted: "#A08675",
+  border: "#E6D8CE",
   green: "#648B69",
-  red: "#C65353",
+  greenLight: "#E8F1E8",
+  red: "#E03A2F",
+  redLight: "#FCE9E5",
 };
+
+const softShadow = {
+  shadowColor: "#8B3A0F",
+  shadowOffset: { width: 0, height: 6 },
+  shadowOpacity: 0.1,
+  shadowRadius: 14,
+  elevation: 3,
+} as const;
 
 export default function HistoryScreen() {
   const [records, setRecords] = useState<BandRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [selectedRecord, setSelectedRecord] =
-    useState<BandRecord | null>(null);
+  const [selectedRecord, setSelectedRecord] = useState<BandRecord | null>(null);
 
   const loadHistory = useCallback(async (refresh = false) => {
     try {
@@ -43,13 +49,10 @@ export default function HistoryScreen() {
       else setLoading(true);
 
       const result = await getBandRecords();
-
       const sorted = [...result].sort(
         (a, b) =>
-          new Date(b.date_releve).getTime() -
-          new Date(a.date_releve).getTime(),
+          new Date(b.date_releve).getTime() - new Date(a.date_releve).getTime(),
       );
-
       setRecords(sorted);
     } catch (error: any) {
       Alert.alert(
@@ -69,11 +72,8 @@ export default function HistoryScreen() {
 
   const formatDate = (value: string) => {
     if (!value) return "Date inconnue";
-
     const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-
     if (Number.isNaN(date.getTime())) return value;
-
     return date.toLocaleDateString("fr-FR", {
       day: "2-digit",
       month: "long",
@@ -81,22 +81,12 @@ export default function HistoryScreen() {
     });
   };
 
-  const formatNumber = (
-    value: number | undefined,
-    unit = "",
-  ) => {
+  const formatNumber = (value: number | undefined, unit = "") => {
     if (value === undefined || value === null) return "Non renseigné";
-
     return `${Number(value).toLocaleString("fr-FR")}${unit}`;
   };
 
-  const DetailRow = ({
-    label,
-    value,
-  }: {
-    label: string;
-    value: string;
-  }) => (
+  const DetailRow = ({ label, value }: { label: string; value: string }) => (
     <View style={styles.detailRow}>
       <Text style={styles.detailLabel}>{label}</Text>
       <Text style={styles.detailValue}>{value}</Text>
@@ -112,27 +102,18 @@ export default function HistoryScreen() {
     >
       <View style={styles.recordHeader}>
         <View style={styles.recordIcon}>
-          <Ionicons
-            name="clipboard-outline"
-            size={21}
-            color={COLORS.primary}
-          />
+          <Ionicons name="clipboard-outline" size={21} color={COLORS.primary} />
         </View>
-
         <View style={{ flex: 1 }}>
           <Text style={styles.bandName}>
-            {record.band?.nom || `Bande #${record.band?.id ?? record.bandId ?? "?"}`}
+            {record.band?.nom ||
+              `Bande #${record.band?.id ?? record.bandId ?? "?"}`}
           </Text>
           <Text style={styles.recordDate}>
             {formatDate(record.date_releve)}
           </Text>
         </View>
-
-        <Ionicons
-          name="chevron-forward"
-          size={20}
-          color={COLORS.secondary}
-        />
+        <Ionicons name="chevron-forward" size={20} color={COLORS.muted} />
       </View>
 
       <View style={styles.metricsRow}>
@@ -142,14 +123,10 @@ export default function HistoryScreen() {
             {record.mortalite_jour ?? 0}
           </Text>
         </View>
-
         <View style={styles.metric}>
           <Text style={styles.metricLabel}>Autres sorties</Text>
-          <Text style={styles.metricValue}>
-            {record.autres_sorties ?? 0}
-          </Text>
+          <Text style={styles.metricValue}>{record.autres_sorties ?? 0}</Text>
         </View>
-
         <View style={styles.metric}>
           <Text style={styles.metricLabel}>Effectif restant</Text>
           <Text style={[styles.metricValue, { color: COLORS.green }]}>
@@ -160,7 +137,9 @@ export default function HistoryScreen() {
 
       <View style={styles.recordFooter}>
         <Text style={styles.footerInfo}>
-          {record.semaine ? `Semaine ${record.semaine}` : "Semaine non renseignée"}
+          {record.semaine
+            ? `Semaine ${record.semaine}`
+            : "Semaine non renseignée"}
         </Text>
         <Text style={styles.footerInfo}>
           {record.age_jours !== undefined
@@ -175,9 +154,7 @@ export default function HistoryScreen() {
     return (
       <View style={styles.centered}>
         <ActivityIndicator size="large" color={COLORS.primary} />
-        <Text style={styles.loadingText}>
-          Chargement de l'historique...
-        </Text>
+        <Text style={styles.loadingText}>Chargement de l'historique...</Text>
       </View>
     );
   }
@@ -191,26 +168,38 @@ export default function HistoryScreen() {
             refreshing={refreshing}
             onRefresh={() => loadHistory(true)}
             tintColor={COLORS.primary}
+            colors={[COLORS.primary]}
           />
         }
         contentContainerStyle={styles.content}
       >
-        <View style={styles.heading}>
-          <Text style={styles.title}>Historique des relevés</Text>
-          <Text style={styles.subtitle}>
-            Retrouvez les suivis enregistrés pour vos bandes.
-          </Text>
+        {/* Hero */}
+        <View style={styles.hero}>
+          <View style={styles.heroCircleLarge} />
+          <View style={styles.heroCircleSmall} />
+          <View style={styles.heroTextBlock}>
+            <Text style={styles.title}>Historique des relevés</Text>
+            <Text style={styles.subtitle}>
+              Retrouvez les suivis enregistrés pour vos bandes.
+            </Text>
+          </View>
+          <View style={styles.heroIllustration}>
+            <View style={styles.heroBigCircle}>
+              <Text style={styles.heroBigEmoji}>📋</Text>
+            </View>
+            <Text style={styles.heroFloatTool}>🐔</Text>
+            <Text style={styles.heroFloatEgg}>📝</Text>
+          </View>
         </View>
 
         <View style={styles.summaryCard}>
           <View style={styles.summaryIcon}>
             <Ionicons
               name="documents-outline"
-              size={25}
+              size={26}
               color={COLORS.primary}
             />
           </View>
-
           <View>
             <Text style={styles.summaryNumber}>{records.length}</Text>
             <Text style={styles.summaryLabel}>Relevés enregistrés</Text>
@@ -219,28 +208,27 @@ export default function HistoryScreen() {
 
         {records.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Ionicons
-              name="time-outline"
-              size={45}
-              color={COLORS.secondary}
-            />
-            <Text style={styles.emptyTitle}>
-              Aucun relevé pour le moment
-            </Text>
+            <View style={styles.emptyIllustration}>
+              <Text style={styles.emptyEmoji}>📋</Text>
+            </View>
+            <Text style={styles.emptyTitle}>Aucun relevé pour le moment</Text>
             <Text style={styles.emptyText}>
               Les relevés enregistrés apparaîtront ici.
             </Text>
           </View>
         ) : (
           <>
-            <Text style={styles.listTitle}>Tous les relevés</Text>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionIcon}>
+                <Text style={styles.sectionEmoji}>📄</Text>
+              </View>
+              <Text style={styles.sectionTitleInline}>Tous les relevés</Text>
+            </View>
             {records.map(renderRecord)}
           </>
         )}
 
-        <Text style={styles.bottomText}>
-          Élevage+ · Historique des suivis
-        </Text>
+        <Text style={styles.bottomText}>Élevage+ · Historique des suivis</Text>
       </ScrollView>
 
       <Modal
@@ -255,15 +243,10 @@ export default function HistoryScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.modalTitle}>Détail du relevé</Text>
                 <Text style={styles.modalSubtitle}>
-                  {selectedRecord
-                    ? formatDate(selectedRecord.date_releve)
-                    : ""}
+                  {selectedRecord ? formatDate(selectedRecord.date_releve) : ""}
                 </Text>
               </View>
-
-              <TouchableOpacity
-                onPress={() => setSelectedRecord(null)}
-              >
+              <TouchableOpacity onPress={() => setSelectedRecord(null)}>
                 <Ionicons name="close" size={25} color={COLORS.text} />
               </TouchableOpacity>
             </View>
@@ -317,56 +300,25 @@ export default function HistoryScreen() {
                 />
 
                 <Text style={styles.detailSectionTitle}>
-                  Poids et température
-                </Text>
-                <DetailRow
-                  label="Poids moyen"
-                  value={formatNumber(selectedRecord.poids_moyen_g, " g")}
-                />
-                <DetailRow
-                  label="Poids standard"
-                  value={formatNumber(selectedRecord.poids_standard_g, " g")}
-                />
-                <DetailRow
-                  label="Taille échantillon"
-                  value={formatNumber(selectedRecord.taille_echantillon)}
-                />
-                <DetailRow
-                  label="Température minimale"
-                  value={formatNumber(selectedRecord.temperature_min_c, " °C")}
-                />
-                <DetailRow
-                  label="Température maximale"
-                  value={formatNumber(selectedRecord.temperature_max_c, " °C")}
-                />
-
-                <Text style={styles.detailSectionTitle}>
                   Alimentation et eau
                 </Text>
                 <DetailRow
-                  label="Code aliment"
+                  label="Type d'aliment"
                   value={selectedRecord.code_aliment || "Non renseigné"}
                 />
                 <DetailRow
-                  label="Ration par sujet"
-                  value={formatNumber(
-                    selectedRecord.ration_g_par_sujet_jour,
-                    " g",
-                  )}
-                />
-                <DetailRow
-                  label="Quantité aliment"
+                  label="Poids d'aliment"
                   value={formatNumber(
                     selectedRecord.quantite_aliment_kg,
                     " kg",
                   )}
                 />
                 <DetailRow
-                  label="Nombre de sacs"
+                  label="Nombre de sacs consommés"
                   value={formatNumber(selectedRecord.nombre_sacs)}
                 />
                 <DetailRow
-                  label="Nombre de repas"
+                  label="Nombre de services/jour"
                   value={formatNumber(selectedRecord.nombre_repas)}
                 />
                 <DetailRow
@@ -390,10 +342,6 @@ export default function HistoryScreen() {
                   value={selectedRecord.observations_sante || "Aucune"}
                 />
                 <DetailRow
-                  label="Ventilation"
-                  value={selectedRecord.ventilation || "Non renseignée"}
-                />
-                <DetailRow
                   label="Observations"
                   value={selectedRecord.observations || "Aucune"}
                 />
@@ -412,7 +360,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   content: {
-    padding: 18,
+    padding: 20,
     paddingBottom: 35,
   },
   centered: {
@@ -422,88 +370,161 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   loadingText: {
-    color: COLORS.secondary,
-    fontSize: 12,
+    color: COLORS.muted,
+    fontSize: 14,
     marginTop: 12,
   },
-  heading: {
-    marginBottom: 20,
+
+  hero: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 26,
+    padding: 20,
+    marginBottom: 14,
+    overflow: "hidden",
   },
+  heroCircleLarge: {
+    position: "absolute",
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: "rgba(242, 107, 29, 0.12)",
+    right: -45,
+    top: -55,
+  },
+  heroCircleSmall: {
+    position: "absolute",
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(255, 255, 255, 0.55)",
+    left: -22,
+    bottom: -26,
+  },
+  heroTextBlock: { flex: 1, paddingRight: 8 },
   title: {
-    color: COLORS.text,
-    fontSize: 21,
+    fontSize: 22,
     fontWeight: "900",
+    color: COLORS.text,
   },
   subtitle: {
-    color: COLORS.secondary,
     fontSize: 12,
-    lineHeight: 18,
+    color: COLORS.muted,
     marginTop: 6,
+    lineHeight: 18,
   },
+  heroIllustration: {
+    width: 92,
+    height: 92,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroBigCircle: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: COLORS.white,
+    alignItems: "center",
+    justifyContent: "center",
+    ...softShadow,
+  },
+  heroBigEmoji: { fontSize: 36 },
+  heroFloatTool: {
+    position: "absolute",
+    fontSize: 22,
+    left: -6,
+    bottom: 4,
+  },
+  heroFloatEgg: {
+    position: "absolute",
+    fontSize: 20,
+    right: -2,
+    top: 0,
+  },
+
   summaryCard: {
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 17,
-    padding: 17,
+    borderRadius: 22,
+    padding: 18,
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
-    marginBottom: 23,
+    marginBottom: 18,
+    ...softShadow,
   },
   summaryIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
+    width: 52,
+    height: 52,
+    borderRadius: 16,
     backgroundColor: COLORS.primaryLight,
     justifyContent: "center",
     alignItems: "center",
   },
   summaryNumber: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: "900",
     color: COLORS.text,
   },
   summaryLabel: {
-    fontSize: 11,
-    color: COLORS.secondary,
+    fontSize: 12,
+    color: COLORS.muted,
     marginTop: 3,
   },
-  listTitle: {
-    color: COLORS.text,
-    fontSize: 15,
-    fontWeight: "900",
-    marginBottom: 12,
+
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginBottom: 14,
   },
+  sectionIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sectionEmoji: { fontSize: 20 },
+  sectionTitleInline: {
+    fontSize: 16,
+    fontWeight: "900",
+    color: COLORS.text,
+  },
+
   recordCard: {
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 17,
-    padding: 15,
-    marginBottom: 13,
+    borderRadius: 22,
+    padding: 16,
+    marginBottom: 12,
+    ...softShadow,
   },
   recordHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 11,
+    gap: 12,
   },
   recordIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: COLORS.primaryLight,
     alignItems: "center",
     justifyContent: "center",
   },
   bandName: {
     color: COLORS.text,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "900",
   },
   recordDate: {
-    color: COLORS.secondary,
-    fontSize: 11,
+    color: COLORS.muted,
+    fontSize: 12,
     marginTop: 4,
   },
   metricsRow: {
@@ -511,7 +532,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderBottomWidth: 1,
     borderColor: COLORS.border,
-    marginTop: 15,
+    marginTop: 14,
     paddingVertical: 13,
     gap: 6,
   },
@@ -520,51 +541,63 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   metricLabel: {
-    color: COLORS.secondary,
-    fontSize: 9,
+    color: COLORS.muted,
+    fontSize: 10,
     textAlign: "center",
   },
   metricValue: {
     color: COLORS.text,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "900",
     marginTop: 5,
   },
   recordFooter: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginTop: 11,
+    marginTop: 12,
   },
   footerInfo: {
-    color: COLORS.secondary,
-    fontSize: 10,
+    color: COLORS.muted,
+    fontSize: 11,
   },
+
   emptyCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 17,
+    borderRadius: 22,
     padding: 28,
     alignItems: "center",
     borderWidth: 1,
     borderColor: COLORS.border,
+    ...softShadow,
   },
+  emptyIllustration: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyEmoji: { fontSize: 34 },
   emptyTitle: {
     color: COLORS.text,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "900",
-    marginTop: 13,
+    marginTop: 14,
   },
   emptyText: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    marginTop: 6,
+    color: COLORS.muted,
+    fontSize: 13,
+    marginTop: 8,
     textAlign: "center",
   },
   bottomText: {
     textAlign: "center",
-    color: COLORS.secondary,
-    fontSize: 10,
-    marginTop: 22,
+    color: COLORS.muted,
+    fontSize: 11,
+    marginTop: 24,
   },
+
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.45)",
@@ -573,8 +606,8 @@ const styles = StyleSheet.create({
   modalCard: {
     maxHeight: "88%",
     backgroundColor: COLORS.white,
-    borderTopLeftRadius: 23,
-    borderTopRightRadius: 23,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     padding: 20,
   },
   modalHeader: {
@@ -589,8 +622,8 @@ const styles = StyleSheet.create({
     fontWeight: "900",
   },
   modalSubtitle: {
-    color: COLORS.secondary,
-    fontSize: 11,
+    color: COLORS.muted,
+    fontSize: 12,
     marginTop: 4,
   },
   detailSectionTitle: {
@@ -598,24 +631,24 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "900",
     marginTop: 18,
-    marginBottom: 9,
+    marginBottom: 8,
   },
   detailRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     gap: 15,
-    paddingVertical: 10,
+    paddingVertical: 11,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
   detailLabel: {
-    color: COLORS.secondary,
-    fontSize: 11,
+    color: COLORS.muted,
+    fontSize: 12,
     flex: 1,
   },
   detailValue: {
     color: COLORS.text,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
     flex: 1,
     textAlign: "right",

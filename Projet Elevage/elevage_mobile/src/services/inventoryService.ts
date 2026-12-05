@@ -47,66 +47,30 @@ export interface CreateFeedDeliveryData {
   observations?: string;
 }
 
-export const getStockSummary = async (): Promise<StockSummary> => {
-  const response = await api.get("/inventory/stock");
+export const getStockSummary = async (
+  farmId?: number,
+): Promise<StockSummary> => {
+  const response = await api.get("/inventory/stock", {
+    params: farmId !== undefined ? { farmId } : {},
+  });
+
   const result = response.data;
-
-  // Ancienne structure : compatibilité avec les réponses directes.
-  if (Array.isArray(result?.stocks)) {
-    return {
-      unite: "sacs",
-      nombre_types_aliments: Number(result.nombre_types_aliments) || 0,
-      stocks: result.stocks,
-      consommation_sans_code: Number(result.consommation_sans_code) || 0,
-    };
-  }
-
-  // Nouvelle structure : stocks organisés par ferme.
-  const fermes = Array.isArray(result?.fermes) ? result.fermes : [];
-
-  const stocksMap = new Map<string, StockSummary["stocks"][number]>();
-
-  let consommationSansCode = 0;
-
-  for (const ferme of fermes) {
-    consommationSansCode += Number(ferme.consommation_sans_code) || 0;
-
-    const stocksFerme = Array.isArray(ferme.stocks) ? ferme.stocks : [];
-
-    for (const item of stocksFerme) {
-      const code = String(item.code_aliment || "").trim();
-
-      if (!code) continue;
-
-      const current = stocksMap.get(code);
-
-      if (current) {
-        current.total_recu += Number(item.total_recu) || 0;
-        current.total_consomme += Number(item.total_consomme) || 0;
-        current.stock_disponible += Number(item.stock_disponible) || 0;
-      } else {
-        stocksMap.set(code, {
-          code_aliment: code,
-          total_recu: Number(item.total_recu) || 0,
-          total_consomme: Number(item.total_consomme) || 0,
-          stock_disponible: Number(item.stock_disponible) || 0,
-        });
-      }
-    }
-  }
-
-  const stocks = Array.from(stocksMap.values());
 
   return {
     unite: "sacs",
-    nombre_types_aliments: stocks.length,
-    stocks,
-    consommation_sans_code: consommationSansCode,
+    nombre_types_aliments: Number(result.nombre_types_aliments) || 0,
+    stocks: Array.isArray(result.stocks) ? result.stocks : [],
+    consommation_sans_code: Number(result.consommation_sans_code) || 0,
   };
 };
 
-export const getFeedDeliveries = async (): Promise<FeedDelivery[]> => {
-  const response = await api.get<FeedDelivery[]>("/inventory/deliveries");
+export const getFeedDeliveries = async (
+  farmId?: number,
+): Promise<FeedDelivery[]> => {
+  const response = await api.get<FeedDelivery[]>("/inventory/deliveries", {
+    params: farmId !== undefined ? { farmId } : {},
+  });
+
   return response.data;
 };
 
@@ -430,9 +394,14 @@ export interface EquipmentStockMovement {
 // CONSULTER LE STOCK RÉEL DU MATÉRIEL
 // ============================================
 
-export const getEquipmentStocks = async (): Promise<FarmEquipmentStock[]> => {
+export const getEquipmentStocks = async (
+  farmId?: number,
+): Promise<FarmEquipmentStock[]> => {
   const response = await api.get<FarmEquipmentStock[]>(
     "/inventory/equipment-stock",
+    {
+      params: farmId !== undefined ? { farmId } : {},
+    },
   );
 
   return response.data;

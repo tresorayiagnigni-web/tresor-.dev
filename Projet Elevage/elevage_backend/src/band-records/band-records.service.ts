@@ -290,7 +290,7 @@ export class BandRecordsService {
           throw new NotFoundException('Bande introuvable.');
         }
 
-        if (band.status !== BandStatus.GROWING) {
+        if (band.status !== BandStatus.CROISSANCE) {
           throw new BadRequestException(
             'Cette bande ne reçoit plus de nouveaux relevés.',
           );
@@ -311,8 +311,6 @@ export class BandRecordsService {
             'Un relevé existe déjà pour cette bande à cette date.',
           );
         }
-
-        this.validateTemperatures(dto.temperature_min_c, dto.temperature_max_c);
 
         const records = await recordRepo.find({
           where: { band: { id: band.id } },
@@ -364,15 +362,33 @@ export class BandRecordsService {
     return this.enrichRecord(completeRecord);
   }
 
-  // LISTE DES RELEVÉS ACCESSIBLES
-  async findAll(authenticatedUser: AuthenticatedUser) {
+  // LISTE DES RELEVÉS ACCESSIBLES, FILTRÉS PAR EXPLOITATION SI NÉCESSAIRE
+  async findAll(authenticatedUser: AuthenticatedUser, farmId?: number) {
     const user = await this.validateUser(authenticatedUser);
 
+    let where: any = {};
+
+    // Filtrer les relevés par exploitation
+    if (farmId !== undefined) {
+      where.band = {
+        farm: {
+          id: farmId,
+        },
+      };
+    }
+
+    // Les employés ne voient que les relevés de leurs bandes affectées
+    if (user.role !== UserRole.ADMIN) {
+      where.band = {
+        ...(where.band ?? {}),
+        employees: {
+          id: user.id,
+        },
+      };
+    }
+
     const records = await this.recordRepository.find({
-      where:
-        user.role === UserRole.ADMIN
-          ? {}
-          : { band: { employees: { id: user.id } } },
+      where,
       relations: {
         band: {
           farm: true,
@@ -485,14 +501,6 @@ export class BandRecordsService {
             'Un relevé existe déjà pour cette bande à cette date.',
           );
         }
-
-        const minTemperature =
-          dto.temperature_min_c ?? record.temperature_min_c;
-
-        const maxTemperature =
-          dto.temperature_max_c ?? record.temperature_max_c;
-
-        this.validateTemperatures(minTemperature, maxTemperature);
 
         const records = await recordRepo.find({
           where: { band: { id: band.id } },

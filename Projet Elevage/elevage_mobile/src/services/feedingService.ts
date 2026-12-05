@@ -32,12 +32,12 @@ const emptyStock: StockSummary = {
   consommation_sans_code: 0,
 };
 
-export const getFeedingData = async (): Promise<FeedingData> => {
+export const getFeedingData = async (farmId: number): Promise<FeedingData> => {
   const [recordsResult, stockResult, deliveriesResult] =
     await Promise.allSettled([
-      getBandRecords(),
-      getStockSummary(),
-      getFeedDeliveries(),
+      getBandRecords(farmId),
+      getStockSummary(farmId),
+      getFeedDeliveries(farmId),
     ]);
 
   const records =

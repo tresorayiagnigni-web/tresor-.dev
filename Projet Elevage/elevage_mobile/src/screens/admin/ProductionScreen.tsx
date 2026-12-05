@@ -1,23 +1,20 @@
-
 import React, { useMemo, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-} from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BandRecord } from "../../services/bandRecordService";
 
 const COLORS = {
-  background: "#F7F4F1",
+  background: "#EDE3DD", // beige rosé
   white: "#FFFFFF",
-  primary: "#C97965",
-  primaryLight: "#F9E8E3",
-  text: "#292524",
-  secondary: "#89817D",
-  border: "#EAE4DF",
+  primary: "#F26B1D", // orange vif
+  primaryLight: "#FCE5D4", // pêche clair
+  dark: "#8B3A0F", // brun foncé
+  text: "#5A2A0F", // brun très foncé
+  secondary: "#A08675", // brun clair
+  border: "#E6D8CE",
   green: "#648B69",
+  greenLight: "#E8F1E8",
+  orange: "#F59A4B",
 };
 
 interface Props {
@@ -46,9 +43,7 @@ const getProduction = (record: BandRecord): number | null => {
 
   const numberValue = Number(value);
 
-  return Number.isFinite(numberValue) && numberValue >= 0
-    ? numberValue
-    : null;
+  return Number.isFinite(numberValue) && numberValue >= 0 ? numberValue : null;
 };
 
 export default function ProductionScreen({ records, loading = false }: Props) {
@@ -92,6 +87,17 @@ export default function ProductionScreen({ records, loading = false }: Props) {
       ),
     [filteredRecords],
   );
+
+  // ============================================
+  // CONVERSION DE LA PRODUCTION EN CARTONS
+  // 1 carton = 12 alvéoles
+  // ============================================
+
+  const productionInHundredths = Math.round(totalProduction * 100);
+
+  const totalCartons = Math.floor(productionInHundredths / 1200);
+
+  const remainingAlveoles = (productionInHundredths % 1200) / 100;
 
   const todayProduction = useMemo(
     () =>
@@ -144,28 +150,31 @@ export default function ProductionScreen({ records, loading = false }: Props) {
     });
   }, [records, todayKey]);
 
-  const maxChartValue = Math.max(
-    ...dailyChart.map((item) => item.total),
-    1,
-  );
+  const maxChartValue = Math.max(...dailyChart.map((item) => item.total), 1);
 
   const averageProduction =
-    filteredRecords.length > 0
-      ? totalProduction / filteredRecords.length
-      : 0;
+    filteredRecords.length > 0 ? totalProduction / filteredRecords.length : 0;
 
   return (
     <View style={styles.container}>
-      <View style={styles.heading}>
-        <View>
+      {/* Bandeau illustré */}
+      <View style={styles.hero}>
+        <View style={styles.heroCircleLarge} />
+        <View style={styles.heroCircleSmall} />
+
+        <View style={styles.heroTextBlock}>
           <Text style={styles.title}>Production</Text>
           <Text style={styles.subtitle}>
             Suivi des œufs collectés dans votre exploitation
           </Text>
         </View>
 
-        <View style={styles.headingIcon}>
-          <Ionicons name="egg-outline" size={27} color={COLORS.primary} />
+        <View style={styles.heroIllustration}>
+          <View style={styles.heroBigCircle}>
+            <Text style={styles.heroBigEmoji}>🥚</Text>
+          </View>
+          <Text style={styles.heroFloatChicken}>🐔</Text>
+          <Text style={styles.heroFloatBasket}>🧺</Text>
         </View>
       </View>
 
@@ -197,12 +206,16 @@ export default function ProductionScreen({ records, loading = false }: Props) {
         </View>
       ) : (
         <>
+          {/* Carte principale (brun foncé) */}
           <View style={styles.mainCard}>
+            <Text style={styles.mainWatermark}>🥚</Text>
+
             <Text style={styles.mainLabel}>Production de la période</Text>
             <Text style={styles.mainValue}>
               {formatNumber(totalProduction)}
             </Text>
             <Text style={styles.mainUnit}>Alvéoles collectées</Text>
+
             <View style={styles.mainIcon}>
               <Ionicons
                 name="trending-up-outline"
@@ -212,13 +225,61 @@ export default function ProductionScreen({ records, loading = false }: Props) {
             </View>
           </View>
 
+          {/* PRODUCTION EN CARTONS */}
+          <View style={styles.cartonCard}>
+            <View style={styles.cartonHeader}>
+              <View>
+                <Text style={styles.cartonTitle}>Production en cartons</Text>
+
+                <Text style={styles.cartonSubtitle}>
+                  Conversion de la période sélectionnée
+                </Text>
+              </View>
+
+              <View style={styles.cartonIcon}>
+                <Text style={styles.cartonEmoji}>📦</Text>
+              </View>
+            </View>
+
+            <View style={styles.cartonContent}>
+              <View style={styles.cartonMainResult}>
+                <Text style={styles.cartonNumber}>
+                  {formatNumber(totalCartons)}
+                </Text>
+
+                <Text style={styles.cartonLabel}>Cartons complets</Text>
+              </View>
+
+              <View style={styles.cartonDivider} />
+
+              <View style={styles.cartonRemaining}>
+                <Text style={styles.remainingNumber}>
+                  {formatNumber(remainingAlveoles)}
+                </Text>
+
+                <Text style={styles.cartonLabel}>Alvéoles restantes</Text>
+              </View>
+            </View>
+
+            <View style={styles.cartonFooter}>
+              <Ionicons
+                name="information-circle-outline"
+                size={16}
+                color={COLORS.green}
+              />
+
+              <Text style={styles.cartonFooterText}>
+                1 carton = 12 alvéoles
+              </Text>
+            </View>
+          </View>
+
           <View style={styles.statsRow}>
             <View style={styles.statCard}>
-              <Ionicons
-                name="today-outline"
-                size={22}
-                color={COLORS.primary}
-              />
+              <Text style={styles.statWatermark}>📅</Text>
+              <View style={styles.statIcon}>
+                <Ionicons name="today-outline" size={20} color={COLORS.primary} />
+              </View>
               <Text style={styles.statValue}>
                 {formatNumber(todayProduction)}
               </Text>
@@ -226,25 +287,29 @@ export default function ProductionScreen({ records, loading = false }: Props) {
             </View>
 
             <View style={styles.statCard}>
-              <Ionicons
-                name="document-text-outline"
-                size={22}
-                color={COLORS.green}
-              />
-              <Text style={styles.statValue}>
-                {filteredRecords.length}
-              </Text>
+              <Text style={styles.statWatermark}>📋</Text>
+              <View style={[styles.statIcon, { backgroundColor: COLORS.greenLight }]}>
+                <Ionicons
+                  name="document-text-outline"
+                  size={20}
+                  color={COLORS.green}
+                />
+              </View>
+              <Text style={styles.statValue}>{filteredRecords.length}</Text>
               <Text style={styles.statLabel}>Relevés avec production</Text>
             </View>
           </View>
 
           <View style={styles.statsRow}>
             <View style={styles.statCard}>
-              <Ionicons
-                name="analytics-outline"
-                size={22}
-                color={COLORS.primary}
-              />
+              <Text style={styles.statWatermark}>📊</Text>
+              <View style={styles.statIcon}>
+                <Ionicons
+                  name="analytics-outline"
+                  size={20}
+                  color={COLORS.primary}
+                />
+              </View>
               <Text style={styles.statValue}>
                 {formatNumber(averageProduction)}
               </Text>
@@ -252,14 +317,11 @@ export default function ProductionScreen({ records, loading = false }: Props) {
             </View>
 
             <View style={styles.statCard}>
-              <Ionicons
-                name="layers-outline"
-                size={22}
-                color={COLORS.green}
-              />
-              <Text style={styles.statValue}>
-                {productionByBand.length}
-              </Text>
+              <Text style={styles.statWatermark}>🐥</Text>
+              <View style={[styles.statIcon, { backgroundColor: COLORS.greenLight }]}>
+                <Ionicons name="layers-outline" size={20} color={COLORS.green} />
+              </View>
+              <Text style={styles.statValue}>{productionByBand.length}</Text>
               <Text style={styles.statLabel}>Bandes concernées</Text>
             </View>
           </View>
@@ -269,11 +331,13 @@ export default function ProductionScreen({ records, loading = false }: Props) {
               <Text style={styles.cardTitle}>
                 Évolution sur les 7 derniers jours
               </Text>
-              <Ionicons
-                name="bar-chart-outline"
-                size={21}
-                color={COLORS.primary}
-              />
+              <View style={styles.cardHeaderIcon}>
+                <Ionicons
+                  name="bar-chart-outline"
+                  size={19}
+                  color={COLORS.primary}
+                />
+              </View>
             </View>
 
             <View style={styles.chart}>
@@ -298,7 +362,7 @@ export default function ProductionScreen({ records, loading = false }: Props) {
                             backgroundColor:
                               item.date === todayKey
                                 ? COLORS.primary
-                                : COLORS.primaryLight,
+                                : COLORS.orange,
                           },
                         ]}
                       />
@@ -314,11 +378,13 @@ export default function ProductionScreen({ records, loading = false }: Props) {
           <View style={styles.card}>
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>Production par bande</Text>
-              <Ionicons
-                name="layers-outline"
-                size={21}
-                color={COLORS.primary}
-              />
+              <View style={styles.cardHeaderIcon}>
+                <Ionicons
+                  name="layers-outline"
+                  size={19}
+                  color={COLORS.primary}
+                />
+              </View>
             </View>
 
             {productionByBand.length === 0 ? (
@@ -337,6 +403,10 @@ export default function ProductionScreen({ records, loading = false }: Props) {
                     {index > 0 && <View style={styles.divider} />}
 
                     <View style={styles.bandRow}>
+                      <View style={styles.bandEggIcon}>
+                        <Text style={styles.bandEmoji}>🥚</Text>
+                      </View>
+
                       <View style={styles.bandInfo}>
                         <Text style={styles.bandName}>{band.nom}</Text>
                         <View style={styles.progressBackground}>
@@ -361,11 +431,9 @@ export default function ProductionScreen({ records, loading = false }: Props) {
 
           {filteredRecords.length === 0 && (
             <View style={styles.emptyCard}>
-              <Ionicons
-                name="egg-outline"
-                size={32}
-                color={COLORS.secondary}
-              />
+              <View style={styles.emptyIllustration}>
+                <Text style={styles.emptyEmoji}>🐔</Text>
+              </View>
               <Text style={styles.emptyText}>
                 Aucune donnée de production disponible pour cette période.
               </Text>
@@ -377,53 +445,110 @@ export default function ProductionScreen({ records, loading = false }: Props) {
   );
 }
 
+// Ombre douce commune aux cartes.
+const softShadow = {
+  shadowColor: "#8B3A0F",
+  shadowOffset: { width: 0, height: 6 },
+  shadowOpacity: 0.1,
+  shadowRadius: 14,
+  elevation: 3,
+} as const;
+
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 18,
-    paddingTop: 20,
+    paddingHorizontal: 20,
+    paddingTop: 8,
     paddingBottom: 15,
   },
-  heading: {
+
+  /* Bandeau */
+  hero: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 26,
+    padding: 20,
+    marginBottom: 16,
+    overflow: "hidden",
   },
+  heroCircleLarge: {
+    position: "absolute",
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: "rgba(242, 107, 29, 0.12)",
+    right: -45,
+    top: -55,
+  },
+  heroCircleSmall: {
+    position: "absolute",
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(255, 255, 255, 0.55)",
+    left: -22,
+    bottom: -26,
+  },
+  heroTextBlock: { flex: 1, paddingRight: 8 },
   title: {
-    fontSize: 23,
+    fontSize: 24,
     fontWeight: "900",
     color: COLORS.text,
   },
   subtitle: {
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.secondary,
-    marginTop: 5,
+    marginTop: 6,
+    lineHeight: 18,
   },
-  headingIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 15,
-    backgroundColor: COLORS.primaryLight,
+  heroIllustration: {
+    width: 92,
+    height: 92,
     alignItems: "center",
     justifyContent: "center",
   },
+  heroBigCircle: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: COLORS.white,
+    alignItems: "center",
+    justifyContent: "center",
+    ...softShadow,
+  },
+  heroBigEmoji: { fontSize: 40 },
+  heroFloatChicken: {
+    position: "absolute",
+    fontSize: 22,
+    left: -6,
+    bottom: 4,
+  },
+  heroFloatBasket: {
+    position: "absolute",
+    fontSize: 20,
+    right: -2,
+    top: 0,
+  },
+
+  /* Période */
   periodContainer: {
     flexDirection: "row",
     backgroundColor: COLORS.white,
-    borderRadius: 13,
+    borderRadius: 16,
     padding: 4,
     marginBottom: 18,
     borderWidth: 1,
     borderColor: COLORS.border,
+    ...softShadow,
   },
   periodButton: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 11,
     alignItems: "center",
-    borderRadius: 10,
+    borderRadius: 12,
   },
   periodButtonActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.dark,
   },
   periodText: {
     color: COLORS.secondary,
@@ -433,27 +558,37 @@ const styles = StyleSheet.create({
   periodTextActive: {
     color: COLORS.white,
   },
+
+  /* Carte principale */
   mainCard: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.dark,
     padding: 22,
-    borderRadius: 20,
+    borderRadius: 24,
     marginBottom: 14,
     position: "relative",
     overflow: "hidden",
+    ...softShadow,
+  },
+  mainWatermark: {
+    position: "absolute",
+    right: 14,
+    bottom: -4,
+    fontSize: 96,
+    opacity: 0.15,
   },
   mainLabel: {
-    color: "#FFFFFFDD",
+    color: "#F6D9C5",
     fontSize: 12,
     fontWeight: "600",
   },
   mainValue: {
     color: COLORS.white,
-    fontSize: 34,
+    fontSize: 38,
     fontWeight: "900",
     marginTop: 12,
   },
   mainUnit: {
-    color: "#FFFFFFDD",
+    color: "#F6D9C5",
     fontSize: 11,
     marginTop: 4,
   },
@@ -461,13 +596,15 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: 20,
     top: 22,
-    width: 43,
-    height: 43,
-    borderRadius: 14,
-    backgroundColor: "#FFFFFF30",
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: COLORS.primary,
     alignItems: "center",
     justifyContent: "center",
   },
+
+  /* Stats */
   statsRow: {
     flexDirection: "row",
     gap: 10,
@@ -477,12 +614,29 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.white,
     padding: 15,
-    borderRadius: 16,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: COLORS.border,
+    overflow: "hidden",
+    ...softShadow,
+  },
+  statWatermark: {
+    position: "absolute",
+    right: -4,
+    bottom: -6,
+    fontSize: 50,
+    opacity: 0.12,
+  },
+  statIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
   },
   statValue: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: "900",
     color: COLORS.text,
     marginTop: 10,
@@ -492,13 +646,16 @@ const styles = StyleSheet.create({
     color: COLORS.secondary,
     marginTop: 4,
   },
+
+  /* Cartes */
   card: {
     backgroundColor: COLORS.white,
-    padding: 17,
-    borderRadius: 18,
+    padding: 18,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: COLORS.border,
     marginTop: 12,
+    ...softShadow,
   },
   cardHeader: {
     flexDirection: "row",
@@ -507,10 +664,19 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   cardTitle: {
-    fontSize: 13,
-    fontWeight: "800",
+    fontSize: 14,
+    fontWeight: "900",
     color: COLORS.text,
     flex: 1,
+    paddingRight: 8,
+  },
+  cardHeaderIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
   },
   chart: {
     height: 165,
@@ -536,7 +702,7 @@ const styles = StyleSheet.create({
   },
   bar: {
     width: "100%",
-    borderRadius: 6,
+    borderRadius: 8,
     minHeight: 3,
   },
   chartLabel: {
@@ -551,12 +717,21 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 9,
   },
+  bandEggIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bandEmoji: { fontSize: 20 },
   bandInfo: {
     flex: 1,
   },
   bandName: {
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "800",
     color: COLORS.text,
     marginBottom: 8,
   },
@@ -585,17 +760,110 @@ const styles = StyleSheet.create({
   emptyCard: {
     backgroundColor: COLORS.white,
     padding: 25,
-    borderRadius: 17,
+    borderRadius: 22,
     alignItems: "center",
     marginTop: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
+  emptyIllustration: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyEmoji: { fontSize: 32 },
   emptyText: {
     color: COLORS.secondary,
     fontSize: 11,
     textAlign: "center",
     lineHeight: 18,
     marginTop: 10,
+  },
+
+  /* Cartons */
+  cartonCard: {
+    backgroundColor: COLORS.white,
+    padding: 18,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: 14,
+    ...softShadow,
+  },
+  cartonHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  cartonTitle: {
+    fontSize: 14,
+    fontWeight: "900",
+    color: COLORS.text,
+  },
+  cartonSubtitle: {
+    fontSize: 10,
+    color: COLORS.secondary,
+    marginTop: 5,
+  },
+  cartonIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cartonEmoji: { fontSize: 23 },
+  cartonContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 20,
+    marginBottom: 17,
+  },
+  cartonMainResult: {
+    flex: 1,
+    alignItems: "center",
+  },
+  cartonRemaining: {
+    flex: 1,
+    alignItems: "center",
+  },
+  cartonNumber: {
+    fontSize: 34,
+    fontWeight: "900",
+    color: COLORS.green,
+  },
+  remainingNumber: {
+    fontSize: 28,
+    fontWeight: "900",
+    color: COLORS.primary,
+  },
+  cartonLabel: {
+    fontSize: 10,
+    color: COLORS.secondary,
+    fontWeight: "700",
+    marginTop: 5,
+    textAlign: "center",
+  },
+  cartonDivider: {
+    width: 1,
+    height: 48,
+    backgroundColor: COLORS.border,
+  },
+  cartonFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    paddingTop: 12,
+  },
+  cartonFooterText: {
+    fontSize: 11,
+    color: COLORS.green,
+    fontWeight: "700",
   },
 });

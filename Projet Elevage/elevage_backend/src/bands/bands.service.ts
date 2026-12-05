@@ -164,25 +164,37 @@ export class BandsService {
       ...bandData,
       farm,
       employees,
-      status: BandStatus.GROWING,
+      status: BandStatus.CROISSANCE,
     });
 
     return this.bandRepository.save(band);
   }
 
-  // Récupérer les bandes accessibles
-  async findAll(authenticatedUser: AuthenticatedUser): Promise<Band[]> {
+  // Récupérer les bandes accessibles, éventuellement filtrées par exploitation
+  async findAll(
+    authenticatedUser: AuthenticatedUser,
+    farmId?: number,
+  ): Promise<Band[]> {
     const user = await this.validateUser(authenticatedUser);
 
+    // Vérifier que l'exploitation existe et est active
+    if (farmId !== undefined) {
+      await this.validateFarm(farmId);
+    }
+
+    let where: any = {};
+
+    if (farmId !== undefined) {
+      where.farm = { id: farmId };
+    }
+
+    // Les employés ne voient que leurs bandes affectées
+    if (user.role !== UserRole.ADMIN) {
+      where.employees = { id: user.id };
+    }
+
     return this.bandRepository.find({
-      where:
-        user.role === UserRole.ADMIN
-          ? {}
-          : {
-              employees: {
-                id: user.id,
-              },
-            },
+      where,
       relations: {
         farm: true,
         employees: true,
@@ -271,6 +283,28 @@ export class BandsService {
     }
 
     return band;
+  }
+
+  // Démarrer le suivi de ponte d'une bande
+  async demarrerPonte(id: number): Promise<Band> {
+    const band = await this.findOneForAdminOperation(id);
+
+    // Empêcher un deuxième démarrage
+    if (band.suivi_ponte_actif || band.date_debut_ponte !== null) {
+      throw new BadRequestException(
+        'Le suivi de ponte de cette bande a déjà été démarré.',
+      );
+    }
+
+    // Utiliser la date locale du Cameroun
+    const dateAujourdhui = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'Africa/Douala',
+    }).format(new Date());
+
+    band.date_debut_ponte = dateAujourdhui;
+    band.suivi_ponte_actif = true;
+
+    return this.bandRepository.save(band);
   }
 
   // Archiver une bande

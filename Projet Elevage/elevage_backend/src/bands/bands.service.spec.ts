@@ -68,7 +68,7 @@ describe('BandsService', () => {
     race: 'ISA Brown',
     date_demarrage: '2026-11-23',
     effectif_initial: 1000,
-    status: BandStatus.GROWING,
+    status: BandStatus.CROISSANCE,
     farm: farmMock,
     employees: [employeeMock],
   };
@@ -138,7 +138,7 @@ describe('BandsService', () => {
     expect(result.nom).toBe('Bande 001');
     expect(result.farm).toEqual(farmMock);
     expect(result.employees).toEqual([employeeMock]);
-    expect(result.status).toBe(BandStatus.GROWING);
+    expect(result.status).toBe(BandStatus.CROISSANCE);
     expect(bandRepositoryMock.save).toHaveBeenCalled();
   });
 

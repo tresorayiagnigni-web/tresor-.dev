@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -10,38 +10,38 @@ import {
   TouchableOpacity,
   View,
   Modal,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 
-import {
-  Employee,
-  getEmployees,
-} from '../../services/employeeService';
+import { Employee, getEmployees } from "../../services/employeeService";
 
 const COLORS = {
-  background: '#F7F4F1',
-  white: '#FFFFFF',
-  primary: '#C97965',
-  primaryLight: '#F9E8E3',
-  text: '#292524',
-  secondary: '#89817D',
-  border: '#EAE4DF',
-  green: '#648B69',
-  greenLight: '#E8F1E8',
-  orange: '#D69A55',
-  orangeLight: '#FBF0DF',
-  red: '#C65353',
+  background: "#EDE3DD", // beige rosé
+  white: "#FFFFFF",
+  primary: "#F26B1D", // orange vif
+  primaryLight: "#FCE5D4", // pêche clair
+  dark: "#8B3A0F", // brun foncé
+  text: "#5A2A0F", // brun très foncé
+  secondary: "#A08675", // brun clair
+  border: "#E6D8CE",
+  green: "#648B69",
+  greenLight: "#E8F1E8",
+  orange: "#F59A4B",
+  orangeLight: "#FDEBD6",
+  red: "#E03A2F",
 };
 
-type FilterType = 'TOUS' | 'ACTIFS' | 'INACTIFS';
+type FilterType = "TOUS" | "ACTIFS" | "INACTIFS";
 
 export default function EffectifsScreen() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<FilterType>('TOUS');
-  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<FilterType>("TOUS");
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(
+    null,
+  );
 
   const loadEmployees = useCallback(async (refresh = false) => {
     try {
@@ -55,9 +55,9 @@ export default function EffectifsScreen() {
       setEmployees(data);
     } catch (error: any) {
       Alert.alert(
-        'Erreur',
+        "Erreur",
         error?.response?.data?.message ||
-          'Impossible de récupérer les effectifs. Vérifie ta connexion.',
+          "Impossible de récupérer les effectifs. Vérifie ta connexion.",
       );
     } finally {
       setLoading(false);
@@ -81,27 +81,27 @@ export default function EffectifsScreen() {
         employee.email.toLowerCase().includes(searchValue);
 
       const matchesFilter =
-        filter === 'TOUS' ||
-        (filter === 'ACTIFS' && employee.status) ||
-        (filter === 'INACTIFS' && !employee.status);
+        filter === "TOUS" ||
+        (filter === "ACTIFS" && employee.status) ||
+        (filter === "INACTIFS" && !employee.status);
 
       return matchesSearch && matchesFilter;
     });
   }, [employees, search, filter]);
 
   const formatDate = (date?: string) => {
-    if (!date) return 'Non renseignée';
+    if (!date) return "Non renseignée";
 
     const parsedDate = new Date(date);
 
     if (Number.isNaN(parsedDate.getTime())) {
-      return 'Date indisponible';
+      return "Date indisponible";
     }
 
-    return parsedDate.toLocaleDateString('fr-FR', {
-      day: '2-digit',
-      month: 'long',
-      year: 'numeric',
+    return parsedDate.toLocaleDateString("fr-FR", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
     });
   };
 
@@ -111,7 +111,7 @@ export default function EffectifsScreen() {
       .split(/\s+/)
       .slice(0, 2)
       .map((part) => part.charAt(0).toUpperCase())
-      .join('');
+      .join("");
   };
 
   const renderFilter = (value: FilterType, label: string, count: number) => (
@@ -124,10 +124,7 @@ export default function EffectifsScreen() {
       onPress={() => setFilter(value)}
     >
       <Text
-        style={[
-          styles.filterText,
-          filter === value && styles.filterTextActive,
-        ]}
+        style={[styles.filterText, filter === value && styles.filterTextActive]}
       >
         {label} ({count})
       </Text>
@@ -143,25 +140,36 @@ export default function EffectifsScreen() {
             refreshing={refreshing}
             onRefresh={() => loadEmployees(true)}
             tintColor={COLORS.primary}
+            colors={[COLORS.primary]}
           />
         }
       >
-        <View style={styles.heading}>
-          <View style={styles.headingIcon}>
-            <Ionicons name="people-outline" size={25} color={COLORS.primary} />
-          </View>
+        {/* Bandeau illustré */}
+        <View style={styles.hero}>
+          <View style={styles.heroCircleLarge} />
+          <View style={styles.heroCircleSmall} />
 
-          <View style={styles.headingInfo}>
+          <View style={styles.heroTextBlock}>
             <Text style={styles.title}>Effectifs</Text>
             <Text style={styles.subtitle}>
               Vue globale du personnel de l'exploitation.
             </Text>
+          </View>
+
+          <View style={styles.heroIllustration}>
+            <View style={styles.heroBigCircle}>
+              <Text style={styles.heroBigEmoji}>👩‍🌾</Text>
+            </View>
+            <Text style={styles.heroFloatChicken}>🐔</Text>
+            <Text style={styles.heroFloatEgg}>🥚</Text>
           </View>
         </View>
 
         {/* Statistiques */}
         <View style={styles.statsGrid}>
           <View style={styles.totalCard}>
+            <Text style={styles.totalWatermark}>👩‍🌾</Text>
+
             <View style={styles.statIcon}>
               <Ionicons name="people" size={21} color={COLORS.white} />
             </View>
@@ -171,8 +179,15 @@ export default function EffectifsScreen() {
           </View>
 
           <View style={styles.statCard}>
-            <View style={[styles.smallIcon, { backgroundColor: COLORS.greenLight }]}>
-              <Ionicons name="checkmark-circle" size={20} color={COLORS.green} />
+            <Text style={styles.statWatermark}>✅</Text>
+            <View
+              style={[styles.smallIcon, { backgroundColor: COLORS.greenLight }]}
+            >
+              <Ionicons
+                name="checkmark-circle"
+                size={20}
+                color={COLORS.green}
+              />
             </View>
             <Text style={[styles.statNumber, { color: COLORS.green }]}>
               {activeCount}
@@ -181,7 +196,13 @@ export default function EffectifsScreen() {
           </View>
 
           <View style={styles.statCard}>
-            <View style={[styles.smallIcon, { backgroundColor: COLORS.orangeLight }]}>
+            <Text style={styles.statWatermark}>⏸️</Text>
+            <View
+              style={[
+                styles.smallIcon,
+                { backgroundColor: COLORS.orangeLight },
+              ]}
+            >
               <Ionicons name="pause-circle" size={20} color={COLORS.orange} />
             </View>
             <Text style={[styles.statNumber, { color: COLORS.orange }]}>
@@ -203,17 +224,21 @@ export default function EffectifsScreen() {
           />
 
           {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch('')}>
-              <Ionicons name="close-circle" size={19} color={COLORS.secondary} />
+            <TouchableOpacity onPress={() => setSearch("")}>
+              <Ionicons
+                name="close-circle"
+                size={19}
+                color={COLORS.secondary}
+              />
             </TouchableOpacity>
           )}
         </View>
 
         {/* Filtres */}
         <View style={styles.filters}>
-          {renderFilter('TOUS', 'Tous', employees.length)}
-          {renderFilter('ACTIFS', 'Actifs', activeCount)}
-          {renderFilter('INACTIFS', 'Inactifs', inactiveCount)}
+          {renderFilter("TOUS", "Tous", employees.length)}
+          {renderFilter("ACTIFS", "Actifs", activeCount)}
+          {renderFilter("INACTIFS", "Inactifs", inactiveCount)}
         </View>
 
         {/* Liste */}
@@ -238,7 +263,9 @@ export default function EffectifsScreen() {
           />
         ) : filteredEmployees.length === 0 ? (
           <View style={styles.emptyState}>
-            <Ionicons name="people-outline" size={45} color={COLORS.secondary} />
+            <View style={styles.emptyIllustration}>
+              <Text style={styles.emptyEmoji}>👩‍🌾</Text>
+            </View>
             <Text style={styles.emptyTitle}>Aucun employé trouvé</Text>
             <Text style={styles.emptyText}>
               Aucun employé ne correspond à cette recherche.
@@ -249,7 +276,7 @@ export default function EffectifsScreen() {
             <TouchableOpacity
               key={employee.id}
               style={styles.employeeCard}
-              activeOpacity={0.8}
+              activeOpacity={0.85}
               onPress={() => setSelectedEmployee(employee)}
             >
               <View style={styles.employeeTop}>
@@ -278,13 +305,11 @@ export default function EffectifsScreen() {
                       style={[
                         styles.statusText,
                         {
-                          color: employee.status
-                            ? COLORS.green
-                            : COLORS.orange,
+                          color: employee.status ? COLORS.green : COLORS.orange,
                         },
                       ]}
                     >
-                      {employee.status ? 'Actif' : 'Désactivé'}
+                      {employee.status ? "Actif" : "Désactivé"}
                     </Text>
                   </View>
                 </View>
@@ -293,7 +318,7 @@ export default function EffectifsScreen() {
                   <Ionicons
                     name="chevron-forward"
                     size={19}
-                    color={COLORS.secondary}
+                    color={COLORS.primary}
                   />
                 </View>
               </View>
@@ -332,7 +357,11 @@ export default function EffectifsScreen() {
               <Text style={styles.modalTitle}>Fiche de l'employé</Text>
 
               <TouchableOpacity onPress={() => setSelectedEmployee(null)}>
-                <Ionicons name="close-circle" size={27} color={COLORS.secondary} />
+                <Ionicons
+                  name="close-circle"
+                  size={27}
+                  color={COLORS.secondary}
+                />
               </TouchableOpacity>
             </View>
 
@@ -345,9 +374,7 @@ export default function EffectifsScreen() {
                     </Text>
                   </View>
 
-                  <Text style={styles.profileName}>
-                    {selectedEmployee.nom}
-                  </Text>
+                  <Text style={styles.profileName}>{selectedEmployee.nom}</Text>
 
                   <View
                     style={[
@@ -365,32 +392,56 @@ export default function EffectifsScreen() {
                           ? COLORS.green
                           : COLORS.orange,
                         fontSize: 11,
-                        fontWeight: '800',
+                        fontWeight: "800",
                       }}
                     >
-                      {selectedEmployee.status ? 'COMPTE ACTIF' : 'COMPTE DÉSACTIVÉ'}
+                      {selectedEmployee.status
+                        ? "COMPTE ACTIF"
+                        : "COMPTE DÉSACTIVÉ"}
                     </Text>
                   </View>
                 </View>
 
                 <View style={styles.detailRow}>
-                  <Ionicons name="person-outline" size={19} color={COLORS.primary} />
+                  <View style={styles.detailIcon}>
+                    <Ionicons
+                      name="person-outline"
+                      size={18}
+                      color={COLORS.primary}
+                    />
+                  </View>
                   <View style={styles.detailContent}>
                     <Text style={styles.detailLabel}>Nom complet</Text>
-                    <Text style={styles.detailValue}>{selectedEmployee.nom}</Text>
+                    <Text style={styles.detailValue}>
+                      {selectedEmployee.nom}
+                    </Text>
                   </View>
                 </View>
 
                 <View style={styles.detailRow}>
-                  <Ionicons name="mail-outline" size={19} color={COLORS.primary} />
+                  <View style={styles.detailIcon}>
+                    <Ionicons
+                      name="mail-outline"
+                      size={18}
+                      color={COLORS.primary}
+                    />
+                  </View>
                   <View style={styles.detailContent}>
                     <Text style={styles.detailLabel}>Adresse email</Text>
-                    <Text style={styles.detailValue}>{selectedEmployee.email}</Text>
+                    <Text style={styles.detailValue}>
+                      {selectedEmployee.email}
+                    </Text>
                   </View>
                 </View>
 
                 <View style={styles.detailRow}>
-                  <Ionicons name="shield-checkmark-outline" size={19} color={COLORS.primary} />
+                  <View style={styles.detailIcon}>
+                    <Ionicons
+                      name="shield-checkmark-outline"
+                      size={18}
+                      color={COLORS.primary}
+                    />
+                  </View>
                   <View style={styles.detailContent}>
                     <Text style={styles.detailLabel}>Rôle</Text>
                     <Text style={styles.detailValue}>Employé</Text>
@@ -398,7 +449,13 @@ export default function EffectifsScreen() {
                 </View>
 
                 <View style={styles.detailRow}>
-                  <Ionicons name="calendar-outline" size={19} color={COLORS.primary} />
+                  <View style={styles.detailIcon}>
+                    <Ionicons
+                      name="calendar-outline"
+                      size={18}
+                      color={COLORS.primary}
+                    />
+                  </View>
                   <View style={styles.detailContent}>
                     <Text style={styles.detailLabel}>Date de création</Text>
                     <Text style={styles.detailValue}>
@@ -408,9 +465,17 @@ export default function EffectifsScreen() {
                 </View>
 
                 <View style={styles.detailRow}>
-                  <Ionicons name="time-outline" size={19} color={COLORS.primary} />
+                  <View style={styles.detailIcon}>
+                    <Ionicons
+                      name="time-outline"
+                      size={18}
+                      color={COLORS.primary}
+                    />
+                  </View>
                   <View style={styles.detailContent}>
-                    <Text style={styles.detailLabel}>Dernière modification</Text>
+                    <Text style={styles.detailLabel}>
+                      Dernière modification
+                    </Text>
                     <Text style={styles.detailValue}>
                       {formatDate(selectedEmployee.modifier_le)}
                     </Text>
@@ -432,6 +497,15 @@ export default function EffectifsScreen() {
   );
 }
 
+// Ombre douce commune aux cartes.
+const softShadow = {
+  shadowColor: "#8B3A0F",
+  shadowOffset: { width: 0, height: 6 },
+  shadowOpacity: 0.1,
+  shadowRadius: 14,
+  elevation: 3,
+} as const;
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -439,222 +513,331 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     backgroundColor: COLORS.background,
   },
-  heading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 20,
-    gap: 12,
-  },
-  headingIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 15,
+
+  /* Bandeau */
+  hero: {
+    flexDirection: "row",
+    alignItems: "center",
     backgroundColor: COLORS.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: 26,
+    padding: 20,
+    marginBottom: 20,
+    overflow: "hidden",
   },
-  headingInfo: { flex: 1 },
-  title: { fontSize: 21, fontWeight: '900', color: COLORS.text },
-  subtitle: { fontSize: 12, color: COLORS.secondary, marginTop: 4 },
+  heroCircleLarge: {
+    position: "absolute",
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: "rgba(242, 107, 29, 0.12)",
+    right: -45,
+    top: -55,
+  },
+  heroCircleSmall: {
+    position: "absolute",
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(255, 255, 255, 0.55)",
+    left: -22,
+    bottom: -26,
+  },
+  heroTextBlock: { flex: 1, paddingRight: 8 },
+  title: { fontSize: 24, fontWeight: "900", color: COLORS.text },
+  subtitle: {
+    fontSize: 12,
+    color: COLORS.secondary,
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  heroIllustration: {
+    width: 92,
+    height: 92,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroBigCircle: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: COLORS.white,
+    alignItems: "center",
+    justifyContent: "center",
+    ...softShadow,
+  },
+  heroBigEmoji: { fontSize: 40 },
+  heroFloatChicken: {
+    position: "absolute",
+    fontSize: 22,
+    left: -6,
+    bottom: 4,
+  },
+  heroFloatEgg: {
+    position: "absolute",
+    fontSize: 20,
+    right: -2,
+    top: 0,
+  },
+
+  /* Stats */
   statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: 10,
     marginBottom: 19,
   },
   totalCard: {
-    width: '100%',
-    backgroundColor: COLORS.primary,
-    borderRadius: 18,
-    padding: 17,
+    width: "100%",
+    backgroundColor: COLORS.dark,
+    borderRadius: 24,
+    padding: 18,
+    overflow: "hidden",
+    ...softShadow,
+  },
+  totalWatermark: {
+    position: "absolute",
+    right: 14,
+    bottom: 4,
+    fontSize: 84,
+    opacity: 0.18,
   },
   statIcon: {
-    width: 37,
-    height: 37,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    backgroundColor: COLORS.primary,
+    alignItems: "center",
+    justifyContent: "center",
   },
   totalNumber: {
-    fontSize: 32,
-    fontWeight: '900',
+    fontSize: 34,
+    fontWeight: "900",
     color: COLORS.white,
     marginTop: 10,
   },
-  totalLabel: { fontSize: 14, color: COLORS.white, fontWeight: '800' },
+  totalLabel: { fontSize: 14, color: COLORS.white, fontWeight: "800" },
   totalDescription: {
     fontSize: 11,
-    color: '#FCE9E3',
+    color: "#F6D9C5",
     marginTop: 4,
   },
   statCard: {
     flex: 1,
-    minWidth: '45%',
+    minWidth: "45%",
     backgroundColor: COLORS.white,
-    borderRadius: 16,
+    borderRadius: 20,
     padding: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
+    overflow: "hidden",
+    ...softShadow,
+  },
+  statWatermark: {
+    position: "absolute",
+    right: -4,
+    bottom: -6,
+    fontSize: 50,
+    opacity: 0.12,
   },
   smallIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  statNumber: { fontSize: 25, fontWeight: '900', marginTop: 9 },
+  statNumber: { fontSize: 26, fontWeight: "900", marginTop: 9 },
   statLabel: { color: COLORS.secondary, fontSize: 11, marginTop: 3 },
+
+  /* Recherche & filtres */
   searchBox: {
     backgroundColor: COLORS.white,
-    borderRadius: 13,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
-    paddingHorizontal: 13,
-    flexDirection: 'row',
-    alignItems: 'center',
+    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
     marginBottom: 13,
+    ...softShadow,
   },
   searchInput: {
     flex: 1,
-    height: 46,
+    height: 48,
     color: COLORS.text,
     marginLeft: 9,
     fontSize: 12,
   },
   filters: {
-    flexDirection: 'row',
-    gap: 7,
+    flexDirection: "row",
+    gap: 8,
     marginBottom: 22,
   },
   filterButton: {
     flex: 1,
     paddingVertical: 10,
-    borderRadius: 11,
+    borderRadius: 14,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.border,
-    alignItems: 'center',
+    alignItems: "center",
   },
   filterButtonActive: {
-    backgroundColor: COLORS.primaryLight,
-    borderColor: COLORS.primary,
+    backgroundColor: COLORS.dark,
+    borderColor: COLORS.dark,
   },
   filterText: {
     fontSize: 10,
     color: COLORS.secondary,
-    fontWeight: '700',
+    fontWeight: "700",
   },
-  filterTextActive: { color: COLORS.primary },
+  filterTextActive: { color: COLORS.white },
+
+  /* Liste */
   listHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 12,
   },
-  listTitle: { fontSize: 15, fontWeight: '900', color: COLORS.text },
+  listTitle: { fontSize: 16, fontWeight: "900", color: COLORS.text },
   listSubtitle: { fontSize: 10, color: COLORS.secondary, marginTop: 4 },
   resultBadge: {
-    minWidth: 30,
-    height: 30,
-    borderRadius: 10,
+    minWidth: 32,
+    height: 32,
+    borderRadius: 11,
     backgroundColor: COLORS.primaryLight,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
   },
-  resultText: { color: COLORS.primary, fontSize: 12, fontWeight: '900' },
+  resultText: { color: COLORS.primary, fontSize: 12, fontWeight: "900" },
   employeeCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 17,
-    padding: 14,
-    marginBottom: 11,
+    borderRadius: 22,
+    padding: 15,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
+    ...softShadow,
   },
-  employeeTop: { flexDirection: 'row', alignItems: 'center' },
+  employeeTop: { flexDirection: "row", alignItems: "center" },
   avatar: {
-    width: 47,
-    height: 47,
-    borderRadius: 15,
+    width: 50,
+    height: 50,
+    borderRadius: 17,
     backgroundColor: COLORS.primaryLight,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
   },
-  avatarText: { fontSize: 17, fontWeight: '900', color: COLORS.primary },
-  employeeInfo: { flex: 1, marginLeft: 11 },
-  employeeName: { fontSize: 14, fontWeight: '900', color: COLORS.text },
+  avatarText: { fontSize: 17, fontWeight: "900", color: COLORS.primary },
+  employeeInfo: { flex: 1, marginLeft: 12 },
+  employeeName: { fontSize: 14, fontWeight: "900", color: COLORS.text },
   employeeEmail: { fontSize: 11, color: COLORS.secondary, marginTop: 4 },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 7 },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 7,
+  },
   statusDot: { width: 7, height: 7, borderRadius: 5 },
-  statusText: { fontSize: 10, fontWeight: '800' },
+  statusText: { fontSize: 10, fontWeight: "800" },
   detailsIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    backgroundColor: COLORS.background,
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: 32,
+    height: 32,
+    borderRadius: 11,
+    backgroundColor: COLORS.primaryLight,
+    justifyContent: "center",
+    alignItems: "center",
   },
   cardFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
     marginTop: 13,
     paddingTop: 11,
   },
-  dateInfo: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dateInfo: { flexDirection: "row", alignItems: "center", gap: 5 },
   dateText: { fontSize: 10, color: COLORS.secondary },
-  employeeId: { fontSize: 10, color: COLORS.secondary, fontWeight: '800' },
+  employeeId: { fontSize: 10, color: COLORS.secondary, fontWeight: "800" },
+
   emptyState: {
     backgroundColor: COLORS.white,
-    borderRadius: 17,
+    borderRadius: 22,
     padding: 30,
-    alignItems: 'center',
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
-  emptyTitle: { fontSize: 15, fontWeight: '800', color: COLORS.text, marginTop: 12 },
-  emptyText: { fontSize: 11, color: COLORS.secondary, textAlign: 'center', marginTop: 6 },
+  emptyIllustration: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyEmoji: { fontSize: 36 },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: COLORS.text,
+    marginTop: 14,
+  },
+  emptyText: {
+    fontSize: 11,
+    color: COLORS.secondary,
+    textAlign: "center",
+    marginTop: 6,
+  },
   footer: {
-    textAlign: 'center',
+    textAlign: "center",
     color: COLORS.secondary,
     fontSize: 10,
     marginVertical: 25,
   },
+
+  /* Modal */
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(30,24,21,0.5)',
-    justifyContent: 'center',
+    backgroundColor: "rgba(60, 25, 8, 0.5)",
+    justifyContent: "center",
     padding: 17,
   },
   modalCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 22,
-    padding: 19,
-    maxHeight: '90%',
+    borderRadius: 26,
+    padding: 20,
+    maxHeight: "90%",
   },
   modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 18,
   },
-  modalTitle: { fontSize: 18, fontWeight: '900', color: COLORS.text },
-  profile: { alignItems: 'center', marginBottom: 18 },
-  profileAvatar: {
-    width: 66,
-    height: 66,
-    borderRadius: 22,
+  modalTitle: { fontSize: 18, fontWeight: "900", color: COLORS.text },
+  profile: {
+    alignItems: "center",
+    marginBottom: 18,
+    paddingVertical: 16,
     backgroundColor: COLORS.primaryLight,
-    justifyContent: 'center',
-    alignItems: 'center',
+    borderRadius: 20,
   },
-  profileInitials: { color: COLORS.primary, fontSize: 24, fontWeight: '900' },
+  profileAvatar: {
+    width: 68,
+    height: 68,
+    borderRadius: 23,
+    backgroundColor: COLORS.white,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  profileInitials: { color: COLORS.primary, fontSize: 24, fontWeight: "900" },
   profileName: {
     color: COLORS.text,
     fontSize: 17,
-    fontWeight: '900',
+    fontWeight: "900",
     marginTop: 10,
   },
   profileStatus: {
@@ -664,27 +847,35 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 12,
-    paddingVertical: 12,
+    paddingVertical: 11,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
+  },
+  detailIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
   },
   detailContent: { flex: 1 },
   detailLabel: { color: COLORS.secondary, fontSize: 10 },
   detailValue: {
     color: COLORS.text,
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: "800",
     marginTop: 4,
   },
   closeButton: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 13,
+    backgroundColor: COLORS.dark,
+    borderRadius: 14,
     padding: 14,
-    alignItems: 'center',
+    alignItems: "center",
     marginTop: 16,
   },
-  closeButtonText: { color: COLORS.white, fontSize: 12, fontWeight: '900' },
+  closeButtonText: { color: COLORS.white, fontSize: 12, fontWeight: "900" },
 });

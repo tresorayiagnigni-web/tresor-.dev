@@ -45,43 +45,6 @@ export class BandRecord {
   })
   alveoles_collectees: number | null;
 
-  // Pesée facultative
-  @Column({
-    type: 'decimal',
-    precision: 8,
-    scale: 2,
-    nullable: true,
-  })
-  poids_moyen_g: number | null;
-
-  @Column({
-    type: 'decimal',
-    precision: 8,
-    scale: 2,
-    nullable: true,
-  })
-  poids_standard_g: number | null;
-
-  @Column({ type: 'int', nullable: true })
-  taille_echantillon: number | null;
-
-  // Température
-  @Column({
-    type: 'decimal',
-    precision: 5,
-    scale: 2,
-    nullable: true,
-  })
-  temperature_min_c: number | null;
-
-  @Column({
-    type: 'decimal',
-    precision: 5,
-    scale: 2,
-    nullable: true,
-  })
-  temperature_max_c: number | null;
-
   // Alimentation
   @Column({
     type: 'varchar',
@@ -89,14 +52,6 @@ export class BandRecord {
     nullable: true,
   })
   code_aliment: string | null;
-
-  @Column({
-    type: 'decimal',
-    precision: 8,
-    scale: 2,
-    nullable: true,
-  })
-  ration_g_par_sujet_jour: number | null;
 
   @Column({
     type: 'decimal',
@@ -142,17 +97,7 @@ export class BandRecord {
   observations_sante: string | null;
 
   @Column({ type: 'text', nullable: true })
-  ventilation: string | null;
-
-  @Column({ type: 'text', nullable: true })
   observations: string | null;
-
-  @Column({
-    type: 'varchar',
-    length: 500,
-    nullable: true,
-  })
-  photoUrl: string | null;
 
   // Bande concernée
   @ManyToOne(() => Band, {

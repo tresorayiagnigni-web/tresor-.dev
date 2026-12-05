@@ -1,4 +1,3 @@
-
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -26,6 +25,14 @@ export class User {
 
   @Column({ select: false })
   password: string;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+    select: false,
+  })
+  refresh_token_hash: string | null;
 
   @Column({
     type: 'enum',

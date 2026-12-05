@@ -38,47 +38,11 @@ export class CreateBandRecordDto {
   @Min(0)
   alveoles_collectees?: number;
 
-  // Pesée facultative
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  poids_moyen_g?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  poids_standard_g?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  taille_echantillon?: number;
-
-  // Température
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  temperature_min_c?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  temperature_max_c?: number;
-
   // Alimentation
   @IsOptional()
   @IsString()
   @MaxLength(100)
   code_aliment?: string;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  ration_g_par_sujet_jour?: number;
 
   @IsOptional()
   @Type(() => Number)
@@ -117,10 +81,6 @@ export class CreateBandRecordDto {
   @IsOptional()
   @IsString()
   observations_sante?: string;
-
-  @IsOptional()
-  @IsString()
-  ventilation?: string;
 
   @IsOptional()
   @IsString()

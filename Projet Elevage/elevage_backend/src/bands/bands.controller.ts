@@ -1,4 +1,3 @@
-
 import {
   Controller,
   Get,
@@ -10,6 +9,7 @@ import {
   ParseIntPipe,
   UseGuards,
   Req,
+  Query,
 } from '@nestjs/common';
 
 import type { Request } from 'express';
@@ -38,9 +38,7 @@ interface AuthenticatedRequest extends Request {
 @Controller('bands')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class BandsController {
-  constructor(
-    private readonly bandsService: BandsService,
-  ) {}
+  constructor(private readonly bandsService: BandsService) {}
 
   // Création : ADMIN uniquement
   @Post()
@@ -49,10 +47,21 @@ export class BandsController {
     return this.bandsService.create(dto);
   }
 
+  // Démarrer le suivi de ponte : ADMIN uniquement
+  @Patch(':id/demarrer-ponte')
+  @Roles(UserRole.ADMIN)
+  demarrerPonte(@Param('id', ParseIntPipe) id: number) {
+    return this.bandsService.demarrerPonte(id);
+  }
+
   // Liste selon les droits de l'utilisateur
   @Get()
-  findAll(@Req() req: AuthenticatedRequest) {
-    return this.bandsService.findAll(req.user);
+  findAll(
+    @Req() req: AuthenticatedRequest,
+    @Query('farmId', new ParseIntPipe({ optional: true }))
+    farmId?: number,
+  ) {
+    return this.bandsService.findAll(req.user, farmId);
   }
 
   // Détail selon les droits de l'utilisateur
@@ -67,19 +76,14 @@ export class BandsController {
   // Modification : ADMIN uniquement
   @Patch(':id')
   @Roles(UserRole.ADMIN)
-  update(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateBandDto,
-  ) {
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateBandDto) {
     return this.bandsService.update(id, dto);
   }
 
   // Archivage : ADMIN uniquement
   @Delete(':id')
   @Roles(UserRole.ADMIN)
-  remove(
-    @Param('id', ParseIntPipe) id: number,
-  ) {
+  remove(@Param('id', ParseIntPipe) id: number) {
     return this.bandsService.remove(id);
   }
 }

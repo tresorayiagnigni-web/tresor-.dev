@@ -1,4 +1,3 @@
-
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -15,7 +14,7 @@ import { Farm } from '../../farms/entities/farm.entity.js';
 import { User } from '../../users/entities/user.entity.js';
 
 export enum BandStatus {
-  GROWING = 'GROWING',
+  CROISSANCE = 'CROISSANCE',
   TRANSFERRED = 'TRANSFERRED',
   ARCHIVED = 'ARCHIVED',
 }
@@ -37,6 +36,14 @@ export class Band {
   @Column({ type: 'date' })
   date_demarrage: string;
 
+  // Date réelle du début de ponte
+  @Column({ type: 'date', nullable: true })
+  date_debut_ponte: string | null;
+
+  // Indique si la bande participe au suivi de ponte
+  @Column({ type: 'boolean', default: false })
+  suivi_ponte_actif: boolean;
+
   @Column({ type: 'int' })
   effectif_initial: number;
 
@@ -46,7 +53,7 @@ export class Band {
   @Column({
     type: 'enum',
     enum: BandStatus,
-    default: BandStatus.GROWING,
+    default: BandStatus.CROISSANCE,
   })
   status: BandStatus;
 

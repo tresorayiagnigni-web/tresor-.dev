@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { preferencesService } from "../../services/preferencesService";
 import {
   ActivityIndicator,
   Alert,
@@ -13,26 +14,35 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-import { Bande, createBande, getBandes } from "../../services/bandeService";
+import {
+  Bande,
+  createBande,
+  getBandes,
+  demarrerSuiviPonte,
+} from "../../services/bandeService";
 import { getFarms, Farm } from "../../services/farmService";
 import { BandRecord, getBandRecords } from "../../services/bandRecordService";
 import { Employee, getEmployees } from "../../services/employeeService";
 
 const COLORS = {
-  background: "#F7F4F1",
+  primary: "#F26B1D",
+  primaryLight: "#FCE5D4",
+  dark: "#8B3A0F",
+  background: "#EDE3DD",
   white: "#FFFFFF",
-  primary: "#C97965",
-  primaryLight: "#F9E8E3",
-  text: "#292524",
-  secondary: "#89817D",
-  border: "#EAE4DF",
+  text: "#5A2A0F",
+  muted: "#A08675",
+  border: "#E6D8CE",
   green: "#648B69",
-  orange: "#D69A55",
-  red: "#C65353",
+  greenLight: "#E8F1E8",
+  orange: "#F59A4B",
+  red: "#E03A2F",
+  redLight: "#FCE9E5",
 };
 
 type Props = {
   role: "ADMIN" | "EMPLOYEE";
+  farmId?: number;
 };
 
 type FormData = {
@@ -49,7 +59,6 @@ const getToday = () => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
-
   return `${year}-${month}-${day}`;
 };
 
@@ -62,7 +71,15 @@ const EMPTY_FORM: FormData = {
   aliment_demarrage: "",
 };
 
-export default function BandesScreen({ role }: Props) {
+const softShadow = {
+  shadowColor: "#8B3A0F",
+  shadowOffset: { width: 0, height: 6 },
+  shadowOpacity: 0.1,
+  shadowRadius: 14,
+  elevation: 3,
+} as const;
+
+export default function BandesScreen({ role, farmId }: Props) {
   const isAdmin = role === "ADMIN";
 
   const [bandes, setBandes] = useState<Bande[]>([]);
@@ -77,6 +94,7 @@ export default function BandesScreen({ role }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
+  const [demarragePonteId, setDemarragePonteId] = useState<number | null>(null);
 
   const [form, setForm] = useState<FormData>(EMPTY_FORM);
 
@@ -87,8 +105,8 @@ export default function BandesScreen({ role }: Props) {
         else setLoading(true);
 
         const [bandsData, recordsData] = await Promise.all([
-          getBandes(),
-          getBandRecords(),
+          getBandes(isAdmin ? farmId : undefined),
+          getBandRecords(isAdmin ? farmId : undefined),
         ]);
 
         setBandes(bandsData);
@@ -101,22 +119,22 @@ export default function BandesScreen({ role }: Props) {
           ]);
 
           if (farmsResult.status === "fulfilled") {
-            console.log("TOUTES LES EXPLOITATIONS :", farmsResult.value);
-
-            console.log(
-              "STATUTS :",
-              farmsResult.value.map((farm) => ({
-                id: farm.id,
-                nom: farm.nom,
-                status: farm.status,
-                type: typeof farm.status,
-              })),
-            );
-
             setFarms(farmsResult.value);
+            try {
+              const savedFarmId =
+                await preferencesService.getLastSelectedFarm();
+              if (savedFarmId) {
+                const savedFarm = farmsResult.value.find(
+                  (farm) => String(farm.id) === savedFarmId,
+                );
+                if (savedFarm) {
+                  setSelectedFarm((current) => current ?? savedFarm);
+                }
+              }
+            } catch (error) {
+              console.log("Erreur restauration exploitation :", error);
+            }
           } else {
-            console.log("ERREUR EXPLOITATIONS :", farmsResult.reason);
-
             Alert.alert(
               "Exploitations",
               "Impossible de récupérer les exploitations.",
@@ -148,7 +166,7 @@ export default function BandesScreen({ role }: Props) {
         setRefreshing(false);
       }
     },
-    [isAdmin],
+    [isAdmin, farmId],
   );
 
   useEffect(() => {
@@ -156,11 +174,7 @@ export default function BandesScreen({ role }: Props) {
   }, [loadData]);
 
   const openCreateModal = () => {
-    setForm({
-      ...EMPTY_FORM,
-      date_demarrage: getToday(),
-    });
-    setSelectedFarm(null);
+    setForm({ ...EMPTY_FORM, date_demarrage: getToday() });
     setSelectedEmployees([]);
     setModalVisible(true);
   };
@@ -178,7 +192,6 @@ export default function BandesScreen({ role }: Props) {
       Alert.alert("Champ obligatoire", "Saisis le nom de la bande.");
       return;
     }
-
     if (!form.numero_batiment.trim() || !form.race.trim()) {
       Alert.alert(
         "Champs obligatoires",
@@ -186,7 +199,6 @@ export default function BandesScreen({ role }: Props) {
       );
       return;
     }
-
     if (!selectedFarm) {
       Alert.alert(
         "Exploitation obligatoire",
@@ -194,7 +206,6 @@ export default function BandesScreen({ role }: Props) {
       );
       return;
     }
-
     if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date_demarrage)) {
       Alert.alert(
         "Date invalide",
@@ -202,26 +213,22 @@ export default function BandesScreen({ role }: Props) {
       );
       return;
     }
-
     const date = new Date(`${form.date_demarrage}T00:00:00`);
     if (Number.isNaN(date.getTime())) {
       Alert.alert("Date invalide", "Vérifie la date de démarrage.");
       return;
     }
-
     const effectif = Number(form.effectif_initial);
-
     if (!Number.isInteger(effectif) || effectif < 1) {
       Alert.alert(
         "Effectif invalide",
-        "L’effectif initial doit être un entier supérieur à zéro.",
+        "L'effectif initial doit être un entier supérieur à zéro.",
       );
       return;
     }
 
     try {
       setSaving(true);
-
       await createBande({
         nom: form.nom.trim(),
         numero_batiment: form.numero_batiment.trim(),
@@ -232,14 +239,10 @@ export default function BandesScreen({ role }: Props) {
         aliment_demarrage: form.aliment_demarrage.trim() || undefined,
         employeeIds: selectedEmployees,
       });
-
       Alert.alert("Succès", "La bande a été créée avec succès.");
-
       setModalVisible(false);
       setForm(EMPTY_FORM);
-      setSelectedFarm(null);
       setSelectedEmployees([]);
-
       await loadData();
     } catch (error: any) {
       Alert.alert(
@@ -251,12 +254,76 @@ export default function BandesScreen({ role }: Props) {
     }
   };
 
+  const confirmerDemarragePonte = (bande: Bande) => {
+    if (!isAdmin) {
+      Alert.alert(
+        "Accès refusé",
+        "Seul l'administrateur peut démarrer le suivi de ponte.",
+      );
+      return;
+    }
+
+    if (bande.status !== "CROISSANCE") {
+      Alert.alert(
+        "Action impossible",
+        "Le suivi de ponte ne peut être démarré que pour une bande en croissance.",
+      );
+      return;
+    }
+
+    if (bande.suivi_ponte_actif || bande.date_debut_ponte) {
+      Alert.alert(
+        "Suivi déjà démarré",
+        "Le suivi de ponte de cette bande a déjà été démarré.",
+      );
+      return;
+    }
+
+    Alert.alert(
+      "Démarrer le suivi de ponte",
+      `Confirmer le démarrage du suivi de ponte pour ${bande.nom} ?\n\nLa date du jour sera automatiquement enregistrée comme date de début.`,
+      [
+        {
+          text: "Annuler",
+          style: "cancel",
+        },
+        {
+          text: "Confirmer",
+          onPress: async () => {
+            try {
+              setDemarragePonteId(bande.id);
+
+              const bandeMiseAJour = await demarrerSuiviPonte(bande.id);
+
+              setBandes((current) =>
+                current.map((item) =>
+                  item.id === bande.id ? bandeMiseAJour : item,
+                ),
+              );
+
+              Alert.alert(
+                "Succès",
+                `Le suivi de ponte de ${bande.nom} a été démarré.`,
+              );
+            } catch (error: any) {
+              Alert.alert(
+                "Erreur",
+                error?.response?.data?.message ||
+                  "Impossible de démarrer le suivi de ponte.",
+              );
+            } finally {
+              setDemarragePonteId(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const formatDate = (value: string) => {
     if (!value) return "Non renseignée";
-
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
-
     return date.toLocaleDateString("fr-FR");
   };
 
@@ -275,32 +342,23 @@ export default function BandesScreen({ role }: Props) {
   const getBandStats = (bande: Bande) => {
     const bandRecords = getRecordsForBand(bande.id);
     const latestRecord = bandRecords[0];
-
     const effectifActuel = latestRecord
       ? latestRecord.effectif_restant
       : bande.effectif_initial;
-
     const mortaliteCumulee = bandRecords.reduce(
       (total, record) => total + (Number(record.mortalite_jour) || 0),
       0,
     );
-
     const mortalitePct =
       bande.effectif_initial > 0
         ? (mortaliteCumulee / bande.effectif_initial) * 100
         : 0;
-
-    return {
-      effectifActuel,
-      mortaliteCumulee,
-      mortalitePct,
-      latestRecord,
-    };
+    return { effectifActuel, mortaliteCumulee, mortalitePct, latestRecord };
   };
 
   const getStatusLabel = (status: Bande["status"]) => {
     switch (status) {
-      case "GROWING":
+      case "CROISSANCE":
         return "En cours";
       case "TRANSFERRED":
         return "Transférée";
@@ -313,14 +371,14 @@ export default function BandesScreen({ role }: Props) {
 
   const getStatusColor = (status: Bande["status"]) => {
     switch (status) {
-      case "GROWING":
+      case "CROISSANCE":
         return COLORS.green;
       case "TRANSFERRED":
         return COLORS.orange;
       case "ARCHIVED":
-        return COLORS.secondary;
+        return COLORS.muted;
       default:
-        return COLORS.secondary;
+        return COLORS.muted;
     }
   };
 
@@ -328,29 +386,41 @@ export default function BandesScreen({ role }: Props) {
     <View style={styles.container}>
       <ScrollView
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => loadData(true)}
             tintColor={COLORS.primary}
+            colors={[COLORS.primary]}
           />
         }
       >
-        <View style={styles.heading}>
-          <View style={{ flex: 1 }}>
+        {/* Hero */}
+        <View style={styles.hero}>
+          <View style={styles.heroCircleLarge} />
+          <View style={styles.heroCircleSmall} />
+          <View style={styles.heroTextBlock}>
             <Text style={styles.title}>Bandes de poulettes</Text>
-            <Text style={styles.subtitle}>Suivi 0 → 18 semaines</Text>
+            <Text style={styles.subtitle}>Suivi 0 → 2 ans</Text>
+            {isAdmin && (
+              <TouchableOpacity
+                style={styles.heroAddButton}
+                onPress={openCreateModal}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="add" size={18} color={COLORS.primary} />
+                <Text style={styles.heroAddText}>Nouvelle bande</Text>
+              </TouchableOpacity>
+            )}
           </View>
-
-          {isAdmin && (
-            <TouchableOpacity
-              style={styles.addButton}
-              onPress={openCreateModal}
-            >
-              <Ionicons name="add" size={21} color={COLORS.white} />
-              <Text style={styles.addButtonText}>Nouvelle bande</Text>
-            </TouchableOpacity>
-          )}
+          <View style={styles.heroIllustration}>
+            <View style={styles.heroBigCircle}>
+              <Text style={styles.heroBigEmoji}>🐔</Text>
+            </View>
+            <Text style={styles.heroFloatTool}>🏠</Text>
+            <Text style={styles.heroFloatEgg}>🥚</Text>
+          </View>
         </View>
 
         <View style={styles.statsRow}>
@@ -358,14 +428,12 @@ export default function BandesScreen({ role }: Props) {
             <Text style={styles.statNumber}>{bandes.length}</Text>
             <Text style={styles.statLabel}>Total bandes</Text>
           </View>
-
           <View style={styles.statCard}>
             <Text style={[styles.statNumber, { color: COLORS.green }]}>
-              {bandes.filter((b) => b.status === "GROWING").length}
+              {bandes.filter((b) => b.status === "CROISSANCE").length}
             </Text>
             <Text style={styles.statLabel}>En cours</Text>
           </View>
-
           <View style={styles.statCard}>
             <Text style={[styles.statNumber, { color: COLORS.orange }]}>
               {bandes.filter((b) => b.status === "TRANSFERRED").length}
@@ -381,23 +449,25 @@ export default function BandesScreen({ role }: Props) {
             style={{ marginTop: 40 }}
           />
         ) : bandes.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Ionicons
-              name="layers-outline"
-              size={48}
-              color={COLORS.secondary}
-            />
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIllustration}>
+              <Text style={styles.emptyEmoji}>🐔</Text>
+            </View>
             <Text style={styles.emptyTitle}>Aucune bande disponible</Text>
             <Text style={styles.emptyText}>
               {isAdmin
                 ? "Crée une bande pour commencer le suivi de ton élevage."
-                : "Aucune bande ne t’est actuellement affectée."}
+                : "Aucune bande ne t'est actuellement affectée."}
             </Text>
           </View>
         ) : (
           bandes.map((bande) => {
             const stats = getBandStats(bande);
             const statusColor = getStatusColor(bande.status);
+            const suiviPonteActif =
+              bande.suivi_ponte_actif || Boolean(bande.date_debut_ponte);
+
+            const demarrageEnCours = demarragePonteId === bande.id;
 
             return (
               <View key={bande.id} style={styles.bandeCard}>
@@ -409,18 +479,16 @@ export default function BandesScreen({ role }: Props) {
                       color={COLORS.primary}
                     />
                   </View>
-
                   <View style={{ flex: 1 }}>
                     <Text style={styles.bandeTitle}>{bande.nom}</Text>
                     <Text style={styles.bandeSubtitle}>
                       Bâtiment {bande.numero_batiment}
                     </Text>
                   </View>
-
                   <View
                     style={[
                       styles.badge,
-                      { backgroundColor: `${statusColor}20` },
+                      { backgroundColor: `${statusColor}22` },
                     ]}
                   >
                     <Text style={[styles.badgeText, { color: statusColor }]}>
@@ -433,7 +501,7 @@ export default function BandesScreen({ role }: Props) {
                   <Ionicons
                     name="business-outline"
                     size={13}
-                    color={COLORS.secondary}
+                    color={COLORS.muted}
                   />{" "}
                   {bande.farm?.nom || "Exploitation non renseignée"}
                 </Text>
@@ -443,13 +511,91 @@ export default function BandesScreen({ role }: Props) {
                     <Text style={styles.infoLabel}>Race</Text>
                     <Text style={styles.infoValue}>{bande.race}</Text>
                   </View>
-
                   <View style={styles.infoItem}>
                     <Text style={styles.infoLabel}>Démarrage</Text>
                     <Text style={styles.infoValue}>
                       {formatDate(bande.date_demarrage)}
                     </Text>
                   </View>
+                </View>
+
+                {/* Suivi de ponte */}
+                <View style={styles.ponteContainer}>
+                  <View style={styles.ponteHeader}>
+                    <Ionicons
+                      name="egg-outline"
+                      size={19}
+                      color={suiviPonteActif ? COLORS.green : COLORS.orange}
+                    />
+
+                    <Text style={styles.ponteTitle}>Suivi de ponte</Text>
+
+                    <View
+                      style={[
+                        styles.ponteBadge,
+                        {
+                          backgroundColor: suiviPonteActif
+                            ? COLORS.greenLight
+                            : COLORS.primaryLight,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.ponteBadgeText,
+                          {
+                            color: suiviPonteActif ? COLORS.green : COLORS.dark,
+                          },
+                        ]}
+                      >
+                        {suiviPonteActif ? "Actif" : "Non démarré"}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {suiviPonteActif ? (
+                    <Text style={styles.ponteDate}>
+                      Début du suivi :{" "}
+                      {formatDate(bande.date_debut_ponte || "")}
+                    </Text>
+                  ) : (
+                    <>
+                      <Text style={styles.ponteDescription}>
+                        Le suivi de production d'œufs n'a pas encore été démarré
+                        pour cette bande.
+                      </Text>
+
+                      {isAdmin && bande.status === "CROISSANCE" && (
+                        <TouchableOpacity
+                          style={[
+                            styles.ponteButton,
+                            demarrageEnCours && { opacity: 0.6 },
+                          ]}
+                          onPress={() => confirmerDemarragePonte(bande)}
+                          disabled={demarrageEnCours}
+                          activeOpacity={0.85}
+                        >
+                          {demarrageEnCours ? (
+                            <ActivityIndicator
+                              color={COLORS.white}
+                              size="small"
+                            />
+                          ) : (
+                            <>
+                              <Ionicons
+                                name="play-circle-outline"
+                                size={19}
+                                color={COLORS.white}
+                              />
+                              <Text style={styles.ponteButtonText}>
+                                Démarrer le suivi de ponte
+                              </Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+                      )}
+                    </>
+                  )}
                 </View>
 
                 <View style={styles.totalsRow}>
@@ -459,16 +605,14 @@ export default function BandesScreen({ role }: Props) {
                       {bande.effectif_initial.toLocaleString("fr-FR")}
                     </Text>
                   </View>
-
                   <View style={styles.totalBox}>
                     <Text style={styles.totalLabel}>Effectif actuel</Text>
                     <Text
                       style={[styles.totalValue, { color: COLORS.primary }]}
                     >
-                      {stats.effectifActuel.toLocaleString("fr-FR")}
+                      {Number(stats.effectifActuel).toLocaleString("fr-FR")}
                     </Text>
                   </View>
-
                   <View style={styles.totalBox}>
                     <Text style={styles.totalLabel}>Mortalité cumulée</Text>
                     <Text style={[styles.totalValue, { color: COLORS.red }]}>
@@ -491,9 +635,9 @@ export default function BandesScreen({ role }: Props) {
                     <Ionicons
                       name="people-outline"
                       size={13}
-                      color={COLORS.secondary}
+                      color={COLORS.muted}
                     />{" "}
-                    {bande.employees.map((employee) => employee.nom).join(", ")}
+                    {bande.employees.map((e) => e.nom).join(", ")}
                   </Text>
                 )}
               </View>
@@ -516,7 +660,7 @@ export default function BandesScreen({ role }: Props) {
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>Nouvelle bande</Text>
                 <TouchableOpacity onPress={() => setModalVisible(false)}>
-                  <Ionicons name="close" size={25} color={COLORS.secondary} />
+                  <Ionicons name="close" size={25} color={COLORS.muted} />
                 </TouchableOpacity>
               </View>
 
@@ -528,7 +672,7 @@ export default function BandesScreen({ role }: Props) {
                 <TextInput
                   style={styles.input}
                   placeholder="Ex : Bande B01"
-                  placeholderTextColor={COLORS.secondary}
+                  placeholderTextColor={COLORS.muted}
                   value={form.nom}
                   onChangeText={(value) => setForm({ ...form, nom: value })}
                 />
@@ -548,7 +692,19 @@ export default function BandesScreen({ role }: Props) {
                           selectedFarm?.id === farm.id &&
                             styles.selectionItemActive,
                         ]}
-                        onPress={() => setSelectedFarm(farm)}
+                        onPress={async () => {
+                          setSelectedFarm(farm);
+                          try {
+                            await preferencesService.saveLastSelectedFarm(
+                              farm.id,
+                            );
+                          } catch (error) {
+                            console.log(
+                              "Erreur sauvegarde exploitation :",
+                              error,
+                            );
+                          }
+                        }}
                       >
                         <Text
                           style={[
@@ -569,7 +725,7 @@ export default function BandesScreen({ role }: Props) {
                           color={
                             selectedFarm?.id === farm.id
                               ? COLORS.primary
-                              : COLORS.secondary
+                              : COLORS.muted
                           }
                         />
                       </TouchableOpacity>
@@ -581,7 +737,7 @@ export default function BandesScreen({ role }: Props) {
                 <TextInput
                   style={styles.input}
                   placeholder="Ex : A12"
-                  placeholderTextColor={COLORS.secondary}
+                  placeholderTextColor={COLORS.muted}
                   value={form.numero_batiment}
                   onChangeText={(value) =>
                     setForm({ ...form, numero_batiment: value })
@@ -592,7 +748,7 @@ export default function BandesScreen({ role }: Props) {
                 <TextInput
                   style={styles.input}
                   placeholder="Ex : Lohmann Brown"
-                  placeholderTextColor={COLORS.secondary}
+                  placeholderTextColor={COLORS.muted}
                   value={form.race}
                   onChangeText={(value) => setForm({ ...form, race: value })}
                 />
@@ -601,7 +757,7 @@ export default function BandesScreen({ role }: Props) {
                 <TextInput
                   style={styles.input}
                   placeholder="AAAA-MM-JJ"
-                  placeholderTextColor={COLORS.secondary}
+                  placeholderTextColor={COLORS.muted}
                   value={form.date_demarrage}
                   onChangeText={(value) =>
                     setForm({ ...form, date_demarrage: value })
@@ -612,7 +768,7 @@ export default function BandesScreen({ role }: Props) {
                 <TextInput
                   style={styles.input}
                   placeholder="Ex : 5000"
-                  placeholderTextColor={COLORS.secondary}
+                  placeholderTextColor={COLORS.muted}
                   keyboardType="numeric"
                   value={form.effectif_initial}
                   onChangeText={(value) =>
@@ -626,7 +782,7 @@ export default function BandesScreen({ role }: Props) {
                 <TextInput
                   style={styles.input}
                   placeholder="Type d'aliment"
-                  placeholderTextColor={COLORS.secondary}
+                  placeholderTextColor={COLORS.muted}
                   value={form.aliment_demarrage}
                   onChangeText={(value) =>
                     setForm({ ...form, aliment_demarrage: value })
@@ -636,7 +792,6 @@ export default function BandesScreen({ role }: Props) {
                 <Text style={styles.inputLabel}>
                   Affecter des employés (facultatif)
                 </Text>
-
                 {employees.length === 0 ? (
                   <Text style={styles.warningText}>
                     Aucun employé actif disponible.
@@ -645,7 +800,6 @@ export default function BandesScreen({ role }: Props) {
                   <View style={styles.selectionList}>
                     {employees.map((employee) => {
                       const selected = selectedEmployees.includes(employee.id);
-
                       return (
                         <TouchableOpacity
                           key={employee.id}
@@ -668,11 +822,10 @@ export default function BandesScreen({ role }: Props) {
                               {employee.email}
                             </Text>
                           </View>
-
                           <Ionicons
                             name={selected ? "checkbox" : "square-outline"}
                             size={21}
-                            color={selected ? COLORS.primary : COLORS.secondary}
+                            color={selected ? COLORS.primary : COLORS.muted}
                           />
                         </TouchableOpacity>
                       );
@@ -703,53 +856,109 @@ export default function BandesScreen({ role }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 8,
     backgroundColor: COLORS.background,
   },
-  heading: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
-    gap: 8,
+  content: {
+    padding: 20,
+    paddingBottom: 35,
   },
+
+  hero: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 26,
+    padding: 20,
+    marginBottom: 14,
+    overflow: "hidden",
+  },
+  heroCircleLarge: {
+    position: "absolute",
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: "rgba(242, 107, 29, 0.12)",
+    right: -45,
+    top: -55,
+  },
+  heroCircleSmall: {
+    position: "absolute",
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(255, 255, 255, 0.55)",
+    left: -22,
+    bottom: -26,
+  },
+  heroTextBlock: { flex: 1, paddingRight: 8 },
   title: {
-    fontSize: 21,
+    fontSize: 22,
     fontWeight: "900",
     color: COLORS.text,
   },
   subtitle: {
-    color: COLORS.secondary,
     fontSize: 12,
-    marginTop: 4,
+    color: COLORS.muted,
+    marginTop: 5,
   },
-  addButton: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-    borderRadius: 12,
+  heroAddButton: {
+    alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 6,
+    backgroundColor: "rgba(255,255,255,0.85)",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    marginTop: 12,
   },
-  addButtonText: {
-    color: COLORS.white,
+  heroAddText: {
+    color: COLORS.primary,
     fontSize: 12,
     fontWeight: "800",
   },
+  heroIllustration: {
+    width: 92,
+    height: 92,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroBigCircle: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: COLORS.white,
+    alignItems: "center",
+    justifyContent: "center",
+    ...softShadow,
+  },
+  heroBigEmoji: { fontSize: 36 },
+  heroFloatTool: {
+    position: "absolute",
+    fontSize: 20,
+    right: -2,
+    top: 0,
+  },
+  heroFloatEgg: {
+    position: "absolute",
+    fontSize: 20,
+    left: -6,
+    bottom: 4,
+  },
+
   statsRow: {
     flexDirection: "row",
-    gap: 9,
-    marginBottom: 18,
+    gap: 10,
+    marginBottom: 16,
   },
   statCard: {
     flex: 1,
     backgroundColor: COLORS.white,
-    borderRadius: 15,
-    padding: 13,
+    borderRadius: 18,
+    padding: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
+    ...softShadow,
   },
   statNumber: {
     color: COLORS.text,
@@ -757,17 +966,19 @@ const styles = StyleSheet.create({
     fontWeight: "900",
   },
   statLabel: {
-    color: COLORS.secondary,
-    fontSize: 10,
+    color: COLORS.muted,
+    fontSize: 11,
     marginTop: 4,
   },
+
   bandeCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 17,
+    borderRadius: 22,
     padding: 16,
-    marginBottom: 14,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
+    ...softShadow,
   },
   bandeHeader: {
     flexDirection: "row",
@@ -775,9 +986,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   bandeIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: COLORS.primaryLight,
     alignItems: "center",
     justifyContent: "center",
@@ -785,43 +996,41 @@ const styles = StyleSheet.create({
   },
   bandeTitle: {
     fontSize: 15,
-    fontWeight: "800",
+    fontWeight: "900",
     color: COLORS.text,
   },
   bandeSubtitle: {
     fontSize: 12,
-    color: COLORS.secondary,
+    color: COLORS.muted,
     marginTop: 2,
   },
   farmName: {
     fontSize: 12,
-    color: COLORS.secondary,
-    marginBottom: 13,
+    color: COLORS.muted,
+    marginBottom: 12,
   },
   badge: {
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 20,
   },
   badgeText: {
     fontSize: 11,
-    fontWeight: "700",
+    fontWeight: "800",
   },
   bandeInfo: {
     flexDirection: "row",
     gap: 20,
     marginBottom: 14,
   },
-  infoItem: {
-    flex: 1,
-  },
+  infoItem: { flex: 1 },
   infoLabel: {
     fontSize: 11,
-    color: COLORS.secondary,
+    color: COLORS.muted,
   },
   infoValue: {
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "800",
     color: COLORS.text,
     marginTop: 2,
   },
@@ -838,7 +1047,7 @@ const styles = StyleSheet.create({
   },
   totalLabel: {
     fontSize: 10,
-    color: COLORS.secondary,
+    color: COLORS.muted,
     textAlign: "center",
   },
   totalValue: {
@@ -848,40 +1057,111 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   recordDate: {
-    fontSize: 11,
-    color: COLORS.secondary,
+    fontSize: 12,
+    color: COLORS.muted,
     marginTop: 12,
   },
   employeeText: {
-    fontSize: 11,
-    color: COLORS.secondary,
+    fontSize: 12,
+    color: COLORS.muted,
     marginTop: 8,
   },
-  emptyState: {
+
+  ponteContainer: {
+    backgroundColor: "#FFF9F4",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 15,
+    padding: 13,
+    marginTop: 14,
+  },
+  ponteHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  ponteTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "800",
+    color: COLORS.text,
+  },
+  ponteBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  ponteBadgeText: {
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  ponteDate: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.green,
+    marginTop: 10,
+  },
+  ponteDescription: {
+    fontSize: 12,
+    color: COLORS.muted,
+    lineHeight: 19,
+    marginTop: 9,
+  },
+  ponteButton: {
+    backgroundColor: COLORS.dark,
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    marginTop: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  ponteButtonText: {
+    color: COLORS.white,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+
+  emptyCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 17,
+    borderRadius: 22,
     padding: 32,
     alignItems: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...softShadow,
   },
+  emptyIllustration: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyEmoji: { fontSize: 34 },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: "800",
+    fontWeight: "900",
     color: COLORS.text,
     marginTop: 14,
   },
   emptyText: {
-    fontSize: 12,
-    color: COLORS.secondary,
+    fontSize: 13,
+    color: COLORS.muted,
     textAlign: "center",
-    marginTop: 6,
-    lineHeight: 18,
+    marginTop: 8,
+    lineHeight: 20,
   },
   footer: {
     textAlign: "center",
-    color: COLORS.secondary,
-    fontSize: 10,
+    color: COLORS.muted,
+    fontSize: 11,
     marginVertical: 28,
   },
+
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(30,24,21,0.5)",
@@ -890,7 +1170,7 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 22,
+    borderRadius: 24,
     padding: 20,
     maxHeight: "90%",
   },
@@ -915,23 +1195,24 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
-    height: 46,
-    paddingHorizontal: 13,
+    borderRadius: 14,
+    height: 48,
+    paddingHorizontal: 14,
     color: COLORS.text,
     marginBottom: 14,
-    fontSize: 13,
+    fontSize: 14,
+    backgroundColor: COLORS.background,
   },
   selectionList: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
+    borderRadius: 14,
     marginBottom: 14,
     overflow: "hidden",
   },
   selectionItem: {
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -951,7 +1232,7 @@ const styles = StyleSheet.create({
   },
   employeeEmail: {
     fontSize: 11,
-    color: COLORS.secondary,
+    color: COLORS.muted,
     marginTop: 3,
   },
   warningText: {
@@ -960,8 +1241,8 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   saveButton: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 13,
+    backgroundColor: COLORS.dark,
+    borderRadius: 14,
     padding: 15,
     alignItems: "center",
     marginTop: 6,

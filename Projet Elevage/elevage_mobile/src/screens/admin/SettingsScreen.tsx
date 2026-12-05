@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+
 import {
   ActivityIndicator,
   Alert,
@@ -11,7 +12,9 @@ import {
   View,
   Image,
 } from "react-native";
+
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 
 import {
   FarmSettings,
@@ -21,20 +24,11 @@ import {
   uploadLogo,
 } from "../../services/settingsService";
 
-import * as ImagePicker from "expo-image-picker";
-
-const COLORS = {
-  background: "#F7F4F1",
-  white: "#FFFFFF",
-  primary: "#C97965",
-  primaryLight: "#F9E8E3",
-  text: "#292524",
-  secondary: "#89817D",
-  border: "#EAE4DF",
-  green: "#648B69",
-  orange: "#D69A55",
-  red: "#C65353",
-};
+import {
+  useTheme,
+  type ThemeColors,
+  type ThemeMode,
+} from "../../context/ThemeContext";
 
 // Adresse du serveur NestJS
 const API_HOST = "http://192.168.1.102:3000";
@@ -62,13 +56,24 @@ const initialForm: SettingsForm = {
 };
 
 export default function SettingsScreen() {
+  // Thème global
+  const { themeMode, theme, colors, setThemeMode } = useTheme();
+
+  const styles = useMemo(
+    () => createStyles(colors, theme === "dark"),
+    [colors, theme],
+  );
+
+  // États des paramètres
   const [settings, setSettings] = useState<FarmSettings | null>(null);
   const [form, setForm] = useState<SettingsForm>(initialForm);
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
+  // Charger les paramètres de l'exploitation
   const loadSettings = useCallback(async (refresh = false) => {
     try {
       if (refresh) {
@@ -109,6 +114,7 @@ export default function SettingsScreen() {
     loadSettings();
   }, [loadSettings]);
 
+  // Modifier un champ du formulaire
   const updateField = (field: keyof SettingsForm, value: string) => {
     setForm((previous) => ({
       ...previous,
@@ -116,6 +122,12 @@ export default function SettingsScreen() {
     }));
   };
 
+  // Changer le thème
+  const handleThemeChange = async (mode: ThemeMode) => {
+    await setThemeMode(mode);
+  };
+
+  // Enregistrer les paramètres
   const handleSave = async () => {
     if (!settings) {
       Alert.alert(
@@ -133,10 +145,15 @@ export default function SettingsScreen() {
       return;
     }
 
-    const latitude = form.latitude.trim() === "" ? null : Number(form.latitude);
+    const latitude =
+      form.latitude.trim() === ""
+        ? null
+        : Number(form.latitude.replace(",", "."));
 
     const longitude =
-      form.longitude.trim() === "" ? null : Number(form.longitude);
+      form.longitude.trim() === ""
+        ? null
+        : Number(form.longitude.replace(",", "."));
 
     if (
       (latitude !== null && !Number.isFinite(latitude)) ||
@@ -204,6 +221,7 @@ export default function SettingsScreen() {
     }
   };
 
+  // Choisir et envoyer le logo
   const handleChooseLogo = async () => {
     try {
       const permission =
@@ -270,6 +288,119 @@ export default function SettingsScreen() {
     }
   };
 
+  // En-tête de section illustré
+  const renderSectionHeader = (
+    emoji: string,
+    title: string,
+    subtitle: string,
+  ) => (
+    <View style={styles.sectionHeader}>
+      <View style={styles.sectionIcon}>
+        <Text style={styles.sectionEmoji}>{emoji}</Text>
+      </View>
+
+      <View style={styles.sectionHeaderInfo}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        <Text style={styles.sectionSubtitle}>{subtitle}</Text>
+      </View>
+    </View>
+  );
+
+  // Sélecteur de thème
+  const renderThemeSelector = () => {
+    const options: {
+      value: ThemeMode;
+      title: string;
+      description: string;
+      icon: keyof typeof Ionicons.glyphMap;
+    }[] = [
+      {
+        value: "light",
+        title: "Mode clair",
+        description: "Interface lumineuse",
+        icon: "sunny-outline",
+      },
+      {
+        value: "dark",
+        title: "Mode sombre",
+        description: "Interface foncée",
+        icon: "moon-outline",
+      },
+      {
+        value: "system",
+        title: "Automatique",
+        description: "Suit le thème du téléphone",
+        icon: "phone-portrait-outline",
+      },
+    ];
+
+    return (
+      <View style={styles.sectionCard}>
+        {renderSectionHeader(
+          "🎨",
+          "Apparence de l'application",
+          "Personnalisez l'affichage de votre application",
+        )}
+
+        {options.map((option) => {
+          const selected = themeMode === option.value;
+
+          return (
+            <TouchableOpacity
+              key={option.value}
+              style={[
+                styles.themeOption,
+                selected && styles.themeOptionSelected,
+              ]}
+              onPress={() => handleThemeChange(option.value)}
+              activeOpacity={0.75}
+            >
+              <View
+                style={[
+                  styles.themeOptionIcon,
+                  selected && styles.themeOptionIconSelected,
+                ]}
+              >
+                <Ionicons
+                  name={option.icon}
+                  size={21}
+                  color={selected ? colors.primary : colors.secondary}
+                />
+              </View>
+
+              <View style={styles.themeOptionInfo}>
+                <Text style={styles.themeOptionTitle}>{option.title}</Text>
+
+                <Text style={styles.themeOptionDescription}>
+                  {option.description}
+                </Text>
+              </View>
+
+              <Ionicons
+                name={selected ? "radio-button-on" : "radio-button-off"}
+                size={21}
+                color={selected ? colors.primary : colors.secondary}
+              />
+            </TouchableOpacity>
+          );
+        })}
+
+        <View style={styles.themeStatus}>
+          <Ionicons
+            name="checkmark-circle-outline"
+            size={16}
+            color={colors.green}
+          />
+
+          <Text style={styles.themeStatusText}>
+            Thème actif : {theme === "dark" ? "Sombre" : "Clair"}
+          </Text>
+        </View>
+      </View>
+    );
+  };
+
+  // Champs réutilisables
   const renderField = (
     label: string,
     field: keyof SettingsForm,
@@ -297,7 +428,7 @@ export default function SettingsScreen() {
         value={form[field]}
         onChangeText={(value) => updateField(field, value)}
         placeholder={placeholder}
-        placeholderTextColor={COLORS.secondary}
+        placeholderTextColor={colors.placeholder}
         multiline={options?.multiline}
         keyboardType={options?.keyboardType || "default"}
         autoCapitalize={options?.autoCapitalize || "sentences"}
@@ -306,16 +437,18 @@ export default function SettingsScreen() {
     </View>
   );
 
+  // Chargement initial
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
+
         <Text style={styles.loadingText}>Chargement des paramètres...</Text>
       </View>
     );
   }
 
-  // Construction de l'adresse complète du logo
+  // Adresse complète du logo
   const logoUri = settings?.logo
     ? settings.logo.startsWith("http")
       ? settings.logo
@@ -330,35 +463,43 @@ export default function SettingsScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => loadSettings(true)}
-            tintColor={COLORS.primary}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
           />
         }
         keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.content}
       >
-        <View style={styles.heading}>
-          <View style={styles.headingIcon}>
-            <Ionicons
-              name="settings-outline"
-              size={25}
-              color={COLORS.primary}
-            />
-          </View>
+        {/* BANDEAU ILLUSTRÉ */}
+        <View style={styles.hero}>
+          <View style={styles.heroCircleLarge} />
+          <View style={styles.heroCircleSmall} />
 
-          <View style={styles.headingInfo}>
+          <View style={styles.heroTextBlock}>
             <Text style={styles.title}>Paramètres</Text>
+
             <Text style={styles.subtitle}>
               Configurez les informations générales de votre exploitation.
             </Text>
           </View>
+
+          <View style={styles.heroIllustration}>
+            <View style={styles.heroBigCircle}>
+              <Text style={styles.heroBigEmoji}>⚙️</Text>
+            </View>
+            <Text style={styles.heroFloatChicken}>🐔</Text>
+            <Text style={styles.heroFloatHome}>🏡</Text>
+          </View>
         </View>
+
+        {/* APPARENCE */}
+        {renderThemeSelector()}
 
         {!settings ? (
           <View style={styles.emptyCard}>
-            <Ionicons
-              name="alert-circle-outline"
-              size={42}
-              color={COLORS.orange}
-            />
+            <View style={styles.emptyIllustration}>
+              <Text style={styles.emptyEmoji}>🏡</Text>
+            </View>
 
             <Text style={styles.emptyTitle}>Aucun paramètre enregistré</Text>
 
@@ -371,18 +512,22 @@ export default function SettingsScreen() {
               style={styles.retryButton}
               onPress={() => loadSettings()}
             >
-              <Ionicons name="refresh-outline" size={18} color={COLORS.white} />
+              <Ionicons name="refresh-outline" size={18} color={colors.white} />
+
               <Text style={styles.retryButtonText}>Réessayer</Text>
             </TouchableOpacity>
           </View>
         ) : (
           <>
+            {/* INFORMATIONS GÉNÉRALES */}
             <View style={styles.infoBanner}>
-              <Ionicons
-                name="information-circle-outline"
-                size={21}
-                color={COLORS.primary}
-              />
+              <View style={styles.infoIcon}>
+                <Ionicons
+                  name="information-circle-outline"
+                  size={20}
+                  color={colors.primary}
+                />
+              </View>
 
               <Text style={styles.infoBannerText}>
                 Ces informations représentent l’identité générale de votre
@@ -391,24 +536,11 @@ export default function SettingsScreen() {
             </View>
 
             <View style={styles.sectionCard}>
-              <View style={styles.sectionHeader}>
-                <View style={styles.sectionIcon}>
-                  <Ionicons
-                    name="business-outline"
-                    size={20}
-                    color={COLORS.primary}
-                  />
-                </View>
-
-                <View style={styles.sectionHeaderInfo}>
-                  <Text style={styles.sectionTitle}>
-                    Informations générales
-                  </Text>
-                  <Text style={styles.sectionSubtitle}>
-                    Identité de l’exploitation
-                  </Text>
-                </View>
-              </View>
+              {renderSectionHeader(
+                "🏡",
+                "Informations générales",
+                "Identité de l’exploitation",
+              )}
 
               {renderField(
                 "Nom de l’exploitation",
@@ -417,7 +549,7 @@ export default function SettingsScreen() {
                 { required: true },
               )}
 
-              {/* APERÇU DU LOGO */}
+              {/* LOGO */}
               <View style={styles.fieldContainer}>
                 <Text style={styles.label}>Logo de l’exploitation</Text>
 
@@ -433,11 +565,10 @@ export default function SettingsScreen() {
                     />
                   ) : (
                     <>
-                      <Ionicons
-                        name="image-outline"
-                        size={35}
-                        color={COLORS.secondary}
-                      />
+                      <View style={styles.logoIllustration}>
+                        <Text style={styles.logoEmoji}>🖼️</Text>
+                      </View>
+
                       <Text style={styles.logoPlaceholder}>
                         Aucun logo enregistré
                       </Text>
@@ -452,15 +583,16 @@ export default function SettingsScreen() {
                   ]}
                   onPress={handleChooseLogo}
                   disabled={uploadingLogo}
+                  activeOpacity={0.85}
                 >
                   {uploadingLogo ? (
-                    <ActivityIndicator color={COLORS.white} />
+                    <ActivityIndicator color={colors.white} />
                   ) : (
                     <>
                       <Ionicons
                         name="image-outline"
                         size={18}
-                        color={COLORS.white}
+                        color={colors.white}
                       />
 
                       <Text style={styles.logoButtonText}>
@@ -476,25 +608,13 @@ export default function SettingsScreen() {
               })}
             </View>
 
+            {/* CONTACT */}
             <View style={styles.sectionCard}>
-              <View style={styles.sectionHeader}>
-                <View style={styles.sectionIcon}>
-                  <Ionicons
-                    name="call-outline"
-                    size={20}
-                    color={COLORS.primary}
-                  />
-                </View>
-
-                <View style={styles.sectionHeaderInfo}>
-                  <Text style={styles.sectionTitle}>
-                    Coordonnées de contact
-                  </Text>
-                  <Text style={styles.sectionSubtitle}>
-                    Moyens de contacter l’exploitation
-                  </Text>
-                </View>
-              </View>
+              {renderSectionHeader(
+                "📞",
+                "Coordonnées de contact",
+                "Moyens de contacter l’exploitation",
+              )}
 
               {renderField("Téléphone", "telephone", "+237 6XX XXX XXX", {
                 keyboardType: "phone-pad",
@@ -517,25 +637,13 @@ export default function SettingsScreen() {
               )}
             </View>
 
+            {/* LOCALISATION */}
             <View style={styles.sectionCard}>
-              <View style={styles.sectionHeader}>
-                <View style={styles.sectionIcon}>
-                  <Ionicons
-                    name="location-outline"
-                    size={20}
-                    color={COLORS.primary}
-                  />
-                </View>
-
-                <View style={styles.sectionHeaderInfo}>
-                  <Text style={styles.sectionTitle}>
-                    Localisation géographique
-                  </Text>
-                  <Text style={styles.sectionSubtitle}>
-                    Coordonnées GPS de l’exploitation
-                  </Text>
-                </View>
-              </View>
+              {renderSectionHeader(
+                "📍",
+                "Localisation géographique",
+                "Coordonnées GPS de l’exploitation",
+              )}
 
               {renderField("Latitude", "latitude", "Ex. : 3.8480000", {
                 keyboardType: "decimal-pad",
@@ -546,20 +654,23 @@ export default function SettingsScreen() {
               })}
             </View>
 
+            {/* ENREGISTREMENT */}
             <TouchableOpacity
               style={[styles.saveButton, saving && styles.disabledButton]}
               onPress={handleSave}
               disabled={saving}
+              activeOpacity={0.85}
             >
               {saving ? (
-                <ActivityIndicator color={COLORS.white} />
+                <ActivityIndicator color={colors.white} />
               ) : (
                 <>
                   <Ionicons
                     name="save-outline"
                     size={19}
-                    color={COLORS.white}
+                    color={colors.white}
                   />
+
                   <Text style={styles.saveButtonText}>
                     Enregistrer les paramètres
                   </Text>
@@ -575,256 +686,420 @@ export default function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
+// STYLES DYNAMIQUES (suivent le thème clair / sombre)
+const createStyles = (colors: ThemeColors, isDark: boolean) => {
+  // Boutons principaux : brun foncé en mode clair, orange en mode sombre
+  const buttonColor = isDark ? colors.primary : "#8B3A0F";
 
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.background,
-  },
+  const softShadow = {
+    shadowColor: isDark ? "#000000" : "#8B3A0F",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: isDark ? 0.3 : 0.1,
+    shadowRadius: 14,
+    elevation: 3,
+  } as const;
 
-  loadingText: {
-    color: COLORS.secondary,
-    fontSize: 13,
-    marginTop: 12,
-  },
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
 
-  heading: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 18,
-    paddingTop: 20,
-    paddingBottom: 18,
-  },
+    content: {
+      padding: 20,
+      paddingBottom: 35,
+    },
 
-  headingIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: COLORS.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
+    center: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.background,
+    },
 
-  headingInfo: {
-    flex: 1,
-  },
+    loadingText: {
+      color: colors.secondary,
+      fontSize: 13,
+      marginTop: 12,
+    },
 
-  title: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: COLORS.text,
-  },
+    /* Bandeau */
+    hero: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.primaryLight,
+      borderRadius: 26,
+      padding: 20,
+      marginBottom: 16,
+      overflow: "hidden",
+    },
 
-  subtitle: {
-    fontSize: 12,
-    color: COLORS.secondary,
-    marginTop: 4,
-    lineHeight: 18,
-  },
+    heroCircleLarge: {
+      position: "absolute",
+      width: 170,
+      height: 170,
+      borderRadius: 85,
+      backgroundColor: "rgba(242, 107, 29, 0.12)",
+      right: -45,
+      top: -55,
+    },
 
-  infoBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: COLORS.primaryLight,
-    marginHorizontal: 16,
-    marginBottom: 15,
-    padding: 13,
-    borderRadius: 11,
-  },
+    heroCircleSmall: {
+      position: "absolute",
+      width: 80,
+      height: 80,
+      borderRadius: 40,
+      backgroundColor: "rgba(255, 255, 255, 0.4)",
+      left: -22,
+      bottom: -26,
+    },
 
-  infoBannerText: {
-    flex: 1,
-    color: COLORS.text,
-    fontSize: 12,
-    lineHeight: 18,
-    marginLeft: 9,
-  },
+    heroTextBlock: {
+      flex: 1,
+      paddingRight: 8,
+    },
 
-  sectionCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: 14,
-    padding: 16,
-    marginHorizontal: 16,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
+    title: {
+      fontSize: 24,
+      fontWeight: "900",
+      color: colors.text,
+    },
 
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 10,
-  },
+    subtitle: {
+      fontSize: 12,
+      color: colors.secondary,
+      marginTop: 6,
+      lineHeight: 18,
+    },
 
-  sectionIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: COLORS.primaryLight,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 10,
-  },
+    heroIllustration: {
+      width: 92,
+      height: 92,
+      alignItems: "center",
+      justifyContent: "center",
+    },
 
-  sectionHeaderInfo: {
-    flex: 1,
-  },
+    heroBigCircle: {
+      width: 74,
+      height: 74,
+      borderRadius: 37,
+      backgroundColor: colors.surface,
+      alignItems: "center",
+      justifyContent: "center",
+      ...softShadow,
+    },
 
-  sectionTitle: {
-    color: COLORS.text,
-    fontSize: 14,
-    fontWeight: "800",
-  },
+    heroBigEmoji: { fontSize: 36 },
 
-  sectionSubtitle: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    marginTop: 3,
-  },
+    heroFloatChicken: {
+      position: "absolute",
+      fontSize: 22,
+      left: -6,
+      bottom: 4,
+    },
 
-  fieldContainer: {
-    marginTop: 13,
-  },
+    heroFloatHome: {
+      position: "absolute",
+      fontSize: 20,
+      right: -2,
+      top: 0,
+    },
 
-  label: {
-    color: COLORS.text,
-    fontSize: 12,
-    fontWeight: "700",
-    marginBottom: 7,
-  },
+    infoBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.surface,
+      marginBottom: 14,
+      padding: 14,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 11,
+    },
 
-  input: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 13,
-    paddingVertical: 12,
-    fontSize: 13,
-    color: COLORS.text,
-    backgroundColor: COLORS.white,
-    minHeight: 45,
-  },
+    infoIcon: {
+      width: 38,
+      height: 38,
+      borderRadius: 12,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
 
-  multilineInput: {
-    minHeight: 75,
-  },
+    infoBannerText: {
+      flex: 1,
+      color: colors.secondary,
+      fontSize: 11,
+      lineHeight: 17,
+    },
 
-  logoContainer: {
-    minHeight: 130,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 12,
-    backgroundColor: "#FAF8F6",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 12,
-  },
+    /* Cartes de section */
+    sectionCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 22,
+      padding: 18,
+      marginBottom: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...softShadow,
+    },
 
-  logoImage: {
-    width: 180,
-    height: 100,
-  },
+    sectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 10,
+    },
 
-  logoPlaceholder: {
-    color: COLORS.secondary,
-    fontSize: 12,
-    marginTop: 8,
-  },
+    sectionIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 15,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+      marginRight: 12,
+    },
 
-  logoButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.primary,
-    padding: 13,
-    borderRadius: 10,
-    marginTop: 10,
-    gap: 8,
-  },
+    sectionEmoji: { fontSize: 22 },
 
-  logoButtonText: {
-    color: COLORS.white,
-    fontWeight: "700",
-    fontSize: 12,
-  },
+    sectionHeaderInfo: {
+      flex: 1,
+    },
 
-  saveButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.primary,
-    padding: 16,
-    borderRadius: 11,
-    marginHorizontal: 16,
-    marginTop: 5,
-    marginBottom: 10,
-    gap: 9,
-  },
+    sectionTitle: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: "900",
+    },
 
-  disabledButton: {
-    opacity: 0.6,
-  },
+    sectionSubtitle: {
+      color: colors.secondary,
+      fontSize: 11,
+      marginTop: 3,
+    },
 
-  saveButtonText: {
-    color: COLORS.white,
-    fontWeight: "800",
-    fontSize: 13,
-  },
+    fieldContainer: {
+      marginTop: 13,
+    },
 
-  requiredNote: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    marginHorizontal: 18,
-    marginBottom: 25,
-  },
+    label: {
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: "700",
+      marginBottom: 7,
+    },
 
-  emptyCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: 14,
-    padding: 25,
-    margin: 16,
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 14,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 13,
+      color: colors.text,
+      backgroundColor: colors.inputBackground,
+      minHeight: 48,
+    },
 
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: COLORS.text,
-    marginTop: 12,
-  },
+    multilineInput: {
+      minHeight: 80,
+    },
 
-  emptyText: {
-    fontSize: 12,
-    color: COLORS.secondary,
-    textAlign: "center",
-    lineHeight: 19,
-    marginTop: 8,
-  },
+    /* Logo */
+    logoContainer: {
+      minHeight: 130,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderStyle: "dashed",
+      borderRadius: 16,
+      backgroundColor: colors.inputBackground,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 12,
+    },
 
-  retryButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    borderRadius: 9,
-    marginTop: 18,
-    gap: 7,
-  },
+    logoImage: {
+      width: 180,
+      height: 100,
+    },
 
-  retryButtonText: {
-    color: COLORS.white,
-    fontWeight: "700",
-    fontSize: 12,
-  },
-});
+    logoIllustration: {
+      width: 58,
+      height: 58,
+      borderRadius: 29,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
+    logoEmoji: { fontSize: 28 },
+
+    logoPlaceholder: {
+      color: colors.secondary,
+      fontSize: 12,
+      marginTop: 10,
+    },
+
+    logoButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.primary,
+      padding: 13,
+      borderRadius: 14,
+      marginTop: 10,
+      gap: 8,
+    },
+
+    logoButtonText: {
+      color: colors.white,
+      fontWeight: "800",
+      fontSize: 12,
+    },
+
+    /* Enregistrement */
+    saveButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: buttonColor,
+      padding: 16,
+      borderRadius: 14,
+      marginTop: 5,
+      marginBottom: 10,
+      gap: 9,
+    },
+
+    disabledButton: {
+      opacity: 0.6,
+    },
+
+    saveButtonText: {
+      color: colors.white,
+      fontWeight: "800",
+      fontSize: 13,
+    },
+
+    requiredNote: {
+      color: colors.secondary,
+      fontSize: 11,
+      marginBottom: 25,
+    },
+
+    /* État vide */
+    emptyCard: {
+      backgroundColor: colors.surface,
+      borderRadius: 22,
+      padding: 26,
+      marginBottom: 14,
+      alignItems: "center",
+      borderWidth: 1,
+      borderColor: colors.border,
+      ...softShadow,
+    },
+
+    emptyIllustration: {
+      width: 68,
+      height: 68,
+      borderRadius: 34,
+      backgroundColor: colors.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
+    emptyEmoji: { fontSize: 34 },
+
+    emptyTitle: {
+      fontSize: 16,
+      fontWeight: "900",
+      color: colors.text,
+      marginTop: 14,
+    },
+
+    emptyText: {
+      fontSize: 12,
+      color: colors.secondary,
+      textAlign: "center",
+      lineHeight: 19,
+      marginTop: 8,
+    },
+
+    retryButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: buttonColor,
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+      borderRadius: 13,
+      marginTop: 18,
+      gap: 7,
+    },
+
+    retryButtonText: {
+      color: colors.white,
+      fontWeight: "800",
+      fontSize: 12,
+    },
+
+    /* Options du thème */
+    themeOption: {
+      flexDirection: "row",
+      alignItems: "center",
+      padding: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 16,
+      marginTop: 10,
+      backgroundColor: colors.surface,
+    },
+
+    themeOptionSelected: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primaryLight,
+    },
+
+    themeOptionIcon: {
+      width: 42,
+      height: 42,
+      borderRadius: 14,
+      backgroundColor: colors.background,
+      alignItems: "center",
+      justifyContent: "center",
+      marginRight: 12,
+    },
+
+    themeOptionIconSelected: {
+      backgroundColor: colors.surface,
+    },
+
+    themeOptionInfo: {
+      flex: 1,
+    },
+
+    themeOptionTitle: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: "800",
+    },
+
+    themeOptionDescription: {
+      color: colors.secondary,
+      fontSize: 11,
+      marginTop: 4,
+    },
+
+    themeStatus: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: 15,
+      gap: 7,
+    },
+
+    themeStatusText: {
+      color: colors.green,
+      fontSize: 11,
+      fontWeight: "700",
+    },
+  });
+};

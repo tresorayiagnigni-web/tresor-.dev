@@ -35,7 +35,7 @@ describe('BandRecordsService', () => {
     race: 'Chair',
     date_demarrage: '2026-11-01',
     effectif_initial: 1000,
-    status: BandStatus.GROWING,
+    status: BandStatus.CROISSANCE,
     employees: [employee],
     farm: { id: 1, nom: 'Ferme A' },
   } as Band;

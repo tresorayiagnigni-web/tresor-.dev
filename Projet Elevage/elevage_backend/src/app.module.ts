@@ -22,6 +22,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { BandRecordsModule } from './band-records/band-records.module.js';
 import { SettingsModule } from './settings/settings.module.js';
+import { OeufsModule } from './oeufs/oeufs.module.js';
 
 @Module({
   imports: [
@@ -74,6 +75,7 @@ import { SettingsModule } from './settings/settings.module.js';
     BandsModule,
     BandRecordsModule,
     SettingsModule,
+    OeufsModule,
   ],
 
   controllers: [AppController],

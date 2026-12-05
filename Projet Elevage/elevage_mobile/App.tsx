@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -16,21 +16,26 @@ import {
 import { StatusBar } from "expo-status-bar";
 import axios from "axios";
 
-import { login, logout, type User } from "./src/services/authService";
+import {
+  ThemeProvider,
+  useTheme,
+  type ThemeColors,
+} from "./src/context/ThemeContext";
+
+import {
+  login,
+  logout,
+  restoreSession,
+  type User,
+} from "./src/services/authService";
 import EmployeeDashboard from "./src/dashboards/EmployeeDashboard";
 import AdminDashboard from "./src/dashboards/AdminDashboard";
 
-const COLORS = {
-  background: "#F7F4F1",
-  white: "#FFFFFF",
-  primary: "#C97965",
-  primaryLight: "#F9E8E3",
-  text: "#292524",
-  secondary: "#89817D",
-  border: "#EAE4DF",
-};
+function AppContent() {
+  const { colors } = useTheme();
 
-export default function App() {
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   // États de connexion
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -40,6 +45,38 @@ export default function App() {
 
   // Utilisateur connecté
   const [user, setUser] = useState<User | null>(null);
+
+  // ============================================
+  // RESTAURATION AUTOMATIQUE DE SESSION
+  // ============================================
+
+  const [restoringSession, setRestoringSession] = useState(true);
+
+  const [restoreError, setRestoreError] = useState(false);
+
+  // Vérifier la session enregistrée au démarrage
+  const handleRestoreSession = async () => {
+    try {
+      setRestoringSession(true);
+      setRestoreError(false);
+
+      const storedUser = await restoreSession();
+
+      setUser(storedUser);
+    } catch (error) {
+      console.error("Erreur de restauration de session :", error);
+
+      // Ne pas supprimer les tokens en cas de panne réseau
+      setRestoreError(true);
+    } finally {
+      setRestoringSession(false);
+    }
+  };
+
+  // Exécuter une seule fois au démarrage du composant
+  useEffect(() => {
+    handleRestoreSession();
+  }, []);
 
   // Connexion à NestJS
   const handleSubmit = async () => {
@@ -81,20 +118,123 @@ export default function App() {
     }
   };
 
-  // Déconnexion
-  const handleLogout = async () => {
-    try {
-      await logout();
+  // ============================================
+  // DÉCONNEXION
+  // ============================================
 
-      setUser(null);
-      setEmail("");
-      setPassword("");
-      setShowPassword(false);
-      setErrorMessage("");
-    } catch {
-      Alert.alert("Erreur", "Impossible de terminer la déconnexion.");
-    }
+  const handleLogout = async () => {
+    await logout();
+
+    setUser(null);
+    setEmail("");
+    setPassword("");
+    setShowPassword(false);
+    setErrorMessage("");
+    setRestoreError(false);
   };
+
+  // ============================================
+  // CHARGEMENT DE LA SESSION
+  // ============================================
+
+  if (restoringSession) {
+    return (
+      <View
+        style={[
+          styles.container,
+          {
+            justifyContent: "center",
+            alignItems: "center",
+          },
+        ]}
+      >
+        <StatusBar style="dark" />
+
+        <ActivityIndicator size="large" color={colors.primary} />
+
+        <Text
+          style={{
+            marginTop: 18,
+            color: colors.text,
+            fontSize: 14,
+            fontWeight: "600",
+          }}
+        >
+          Vérification de votre session...
+        </Text>
+
+        <Text
+          style={{
+            marginTop: 8,
+            color: colors.secondary,
+            fontSize: 12,
+          }}
+        >
+          Veuillez patienter.
+        </Text>
+      </View>
+    );
+  }
+
+  // ============================================
+  // ERREUR DE RESTAURATION
+  // ============================================
+
+  if (restoreError) {
+    return (
+      <View
+        style={[
+          styles.container,
+          {
+            justifyContent: "center",
+            alignItems: "center",
+            padding: 25,
+          },
+        ]}
+      >
+        <StatusBar style="dark" />
+
+        <Text
+          style={{
+            fontSize: 20,
+            fontWeight: "800",
+            color: colors.text,
+            textAlign: "center",
+          }}
+        >
+          Connexion au serveur impossible
+        </Text>
+
+        <Text
+          style={{
+            fontSize: 13,
+            color: colors.secondary,
+            textAlign: "center",
+            marginTop: 12,
+            lineHeight: 21,
+          }}
+        >
+          Votre session est conservée. Vérifiez que le serveur est démarré et
+          que votre téléphone utilise le même réseau Wi-Fi que votre ordinateur.
+        </Text>
+
+        <TouchableOpacity
+          style={[
+            styles.submitButton,
+            {
+              width: "100%",
+              marginTop: 25,
+            },
+          ]}
+          onPress={handleRestoreSession}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.submitText}>Réessayer</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
   // Redirection selon le rôle
   if (user !== null) {
     if (user.role === "ADMIN") {
@@ -155,7 +295,7 @@ export default function App() {
             <TextInput
               style={styles.input}
               placeholder="exemple@email.com"
-              placeholderTextColor="#AAA19B"
+              placeholderTextColor={colors.placeholder}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
@@ -173,7 +313,7 @@ export default function App() {
               <TextInput
                 style={styles.passwordInput}
                 placeholder="Votre mot de passe"
-                placeholderTextColor="#AAA19B"
+                placeholderTextColor={colors.placeholder}
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry={!showPassword}
@@ -211,11 +351,10 @@ export default function App() {
             disabled={loading}
           >
             {loading ? (
-              <ActivityIndicator color={COLORS.white} />
+              <ActivityIndicator color="#FFFFFF" />
             ) : (
               <>
                 <Text style={styles.submitText}>Se connecter</Text>
-
                 <Text style={styles.submitArrow}>→</Text>
               </>
             )}
@@ -232,186 +371,192 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
 
-  scrollContent: {
-    flexGrow: 1,
-    paddingBottom: 25,
-  },
+    scrollContent: {
+      flexGrow: 1,
+      paddingBottom: 25,
+    },
 
-  // En-tête
-  hero: {
-    height: 310,
-    justifyContent: "flex-start",
-    backgroundColor: COLORS.primary,
-  },
+    hero: {
+      height: 310,
+      justifyContent: "flex-start",
+      backgroundColor: colors.primary,
+    },
 
-  heroImage: {
-    opacity: 1,
-  },
+    heroImage: {
+      opacity: 1,
+    },
 
-  heroOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(55, 30, 22, 0.42)",
-  },
+    heroOverlay: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: "rgba(55, 30, 22, 0.42)",
+    },
 
-  heroContent: {
-    paddingTop: 75,
-    paddingHorizontal: 25,
-    alignItems: "center",
-  },
+    heroContent: {
+      paddingTop: 75,
+      paddingHorizontal: 25,
+      alignItems: "center",
+    },
 
-  brand: {
-    fontSize: 25,
-    fontWeight: "800",
-    color: COLORS.white,
-  },
+    brand: {
+      fontSize: 25,
+      fontWeight: "800",
+      color: "#FFFFFF",
+    },
 
-  brandAccent: {
-    color: "#F5C5A8",
-  },
+    brandAccent: {
+      color: "#F5C5A8",
+    },
 
-  heroTitle: {
-    fontSize: 29,
-    fontWeight: "800",
-    color: COLORS.white,
-    marginTop: 27,
-  },
+    heroTitle: {
+      fontSize: 29,
+      fontWeight: "800",
+      color: "#FFFFFF",
+      marginTop: 27,
+    },
 
-  heroSubtitle: {
-    fontSize: 10,
-    color: COLORS.white,
-    letterSpacing: 2,
-    marginTop: 10,
-    fontWeight: "600",
-  },
+    heroSubtitle: {
+      fontSize: 10,
+      color: "#FFFFFF",
+      letterSpacing: 2,
+      marginTop: 10,
+      fontWeight: "600",
+    },
 
-  // Formulaire
-  formCard: {
-    backgroundColor: COLORS.white,
-    marginTop: -38,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    paddingHorizontal: 24,
-    paddingTop: 30,
-    paddingBottom: 28,
-    minHeight: 490,
-  },
+    formCard: {
+      backgroundColor: colors.surface,
+      marginTop: -38,
+      borderTopLeftRadius: 32,
+      borderTopRightRadius: 32,
+      paddingHorizontal: 24,
+      paddingTop: 30,
+      paddingBottom: 28,
+      minHeight: 490,
+    },
 
-  formTitle: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: COLORS.text,
-  },
+    formTitle: {
+      fontSize: 24,
+      fontWeight: "800",
+      color: colors.text,
+    },
 
-  formSubtitle: {
-    fontSize: 12,
-    color: COLORS.secondary,
-    marginTop: 7,
-    marginBottom: 23,
-  },
+    formSubtitle: {
+      fontSize: 12,
+      color: colors.secondary,
+      marginTop: 7,
+      marginBottom: 23,
+    },
 
-  // Champs
-  inputGroup: {
-    marginBottom: 18,
-  },
+    inputGroup: {
+      marginBottom: 18,
+    },
 
-  label: {
-    fontSize: 12,
-    color: COLORS.text,
-    fontWeight: "700",
-    marginBottom: 9,
-  },
+    label: {
+      fontSize: 12,
+      color: colors.text,
+      fontWeight: "700",
+      marginBottom: 9,
+    },
 
-  input: {
-    height: 53,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 13,
-    paddingHorizontal: 15,
-    color: COLORS.text,
-    fontSize: 13,
-    backgroundColor: "#FEFDFC",
-  },
+    input: {
+      height: 53,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 13,
+      paddingHorizontal: 15,
+      color: colors.text,
+      fontSize: 13,
+      backgroundColor: colors.inputBackground,
+    },
 
-  passwordContainer: {
-    height: 53,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 13,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 15,
-  },
+    passwordContainer: {
+      height: 53,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 13,
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 15,
+      backgroundColor: colors.inputBackground,
+    },
 
-  passwordInput: {
-    flex: 1,
-    fontSize: 13,
-    color: COLORS.text,
-  },
+    passwordInput: {
+      flex: 1,
+      fontSize: 13,
+      color: colors.text,
+    },
 
-  showPassword: {
-    color: COLORS.primary,
-    fontSize: 11,
-    fontWeight: "700",
-  },
+    showPassword: {
+      color: colors.primary,
+      fontSize: 11,
+      fontWeight: "700",
+    },
 
-  // Erreurs
-  errorBox: {
-    backgroundColor: "#FCE8E6",
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 16,
-  },
+    errorBox: {
+      backgroundColor: colors.primaryLight,
+      borderRadius: 10,
+      padding: 12,
+      marginBottom: 16,
+    },
 
-  errorText: {
-    color: "#A33A32",
-    fontSize: 12,
-    lineHeight: 18,
-  },
+    errorText: {
+      color: colors.red,
+      fontSize: 12,
+      lineHeight: 18,
+    },
 
-  // Bouton
-  submitButton: {
-    height: 54,
-    backgroundColor: COLORS.primary,
-    borderRadius: 13,
-    alignItems: "center",
-    justifyContent: "center",
-    flexDirection: "row",
-    elevation: 3,
-  },
+    submitButton: {
+      height: 54,
+      backgroundColor: colors.primary,
+      borderRadius: 13,
+      alignItems: "center",
+      justifyContent: "center",
+      flexDirection: "row",
+      elevation: 3,
+    },
 
-  submitButtonDisabled: {
-    opacity: 0.65,
-  },
+    submitButtonDisabled: {
+      opacity: 0.65,
+    },
 
-  submitText: {
-    color: COLORS.white,
-    fontWeight: "800",
-    fontSize: 14,
-  },
+    submitText: {
+      color: "#FFFFFF",
+      fontWeight: "800",
+      fontSize: 14,
+    },
 
-  submitArrow: {
-    color: COLORS.white,
-    fontSize: 20,
-    marginLeft: 12,
-  },
+    submitArrow: {
+      color: "#FFFFFF",
+      fontSize: 20,
+      marginLeft: 12,
+    },
 
-  socialText: {
-    color: COLORS.secondary,
-    textAlign: "center",
-    fontSize: 11,
-    marginTop: 22,
-  },
+    socialText: {
+      color: colors.secondary,
+      textAlign: "center",
+      fontSize: 11,
+      marginTop: 22,
+    },
 
-  footer: {
-    textAlign: "center",
-    color: COLORS.secondary,
-    fontSize: 10,
-    marginTop: 20,
-  },
-});
+    footer: {
+      textAlign: "center",
+      color: colors.secondary,
+      fontSize: 10,
+      marginTop: 20,
+    },
+  });
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
+  );
+}

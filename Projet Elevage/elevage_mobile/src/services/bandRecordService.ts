@@ -1,4 +1,3 @@
-
 import { api } from "./api";
 
 export interface BandRecord {
@@ -77,14 +76,17 @@ export interface CreateBandRecordData {
   photoUrl?: string;
 }
 
-export const getBandRecords = async (): Promise<BandRecord[]> => {
-  const response = await api.get<BandRecord[]>("/band-records");
+export const getBandRecords = async (
+  farmId?: number,
+): Promise<BandRecord[]> => {
+  const response = await api.get<BandRecord[]>("/band-records", {
+    params: farmId ? { farmId } : {},
+  });
+
   return response.data;
 };
 
-export const getBandRecord = async (
-  id: number,
-): Promise<BandRecord> => {
+export const getBandRecord = async (id: number): Promise<BandRecord> => {
   const response = await api.get<BandRecord>(`/band-records/${id}`);
   return response.data;
 };

@@ -76,7 +76,11 @@ export class EquipmentStockService {
     requestedFarmId?: number,
   ): Promise<number> {
     if (user.role === UserRole.ADMIN) {
-      if (!requestedFarmId || requestedFarmId < 1) {
+      if (
+        requestedFarmId === undefined ||
+        !Number.isInteger(requestedFarmId) ||
+        requestedFarmId < 1
+      ) {
         throw new BadRequestException(
           'Un identifiant de ferme valide est obligatoire.',
         );
@@ -138,15 +142,6 @@ export class EquipmentStockService {
     }
   }
 
-  /**
-   * Crée un approvisionnement matériel.
-   *
-   * La quantité reçue est ajoutée :
-   * - à la quantité totale ;
-   * - à la quantité en bon état.
-   *
-   * Le stock et son mouvement sont enregistrés ensemble.
-   */
   async createDelivery(
     dto: CreateEquipmentDeliveryDto,
     user: AuthenticatedUser,
@@ -352,11 +347,24 @@ export class EquipmentStockService {
   }
 
   /**
-   * Liste les stocks :
-   * - ADMIN : toutes les fermes ;
-   * - EMPLOYEE : uniquement sa ferme.
+   * Liste les stocks matériels d'une exploitation :
+   * - ADMIN : exploitation sélectionnée obligatoire.
+   * - EMPLOYEE : uniquement son exploitation.
    */
-  async findAllStocks(user: AuthenticatedUser) {
+  async findAllStocks(user: AuthenticatedUser, requestedFarmId?: number) {
+    // Vérifier l'exploitation autorisée.
+    const farmId = await this.getAuthorizedFarmId(user, requestedFarmId);
+
+    // Vérifier que l'exploitation existe.
+    const farm = await this.dataSource
+      .getRepository(Farm)
+      .findOneBy({ id: farmId });
+
+    if (!farm) {
+      throw new NotFoundException('Exploitation introuvable.');
+    }
+
+    // Récupérer uniquement les stocks de cette exploitation.
     const query = this.dataSource
       .getRepository(FarmEquipmentStock)
       .createQueryBuilder('stock')
@@ -376,15 +384,8 @@ export class EquipmentStockService {
         'equipment.designation',
         'equipment.unite',
       ])
-      .orderBy('farm.nom', 'ASC')
-      .addOrderBy('equipment.designation', 'ASC');
-
-    if (user.role === UserRole.EMPLOYEE) {
-      const farmId = await this.getEmployeeFarmId(user.id);
-      query.andWhere('farm.id = :farmId', { farmId });
-    } else if (user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException('Accès non autorisé.');
-    }
+      .where('farm.id = :farmId', { farmId })
+      .orderBy('equipment.designation', 'ASC');
 
     return query.getMany();
   }

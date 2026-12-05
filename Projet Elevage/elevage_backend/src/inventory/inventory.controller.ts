@@ -9,6 +9,7 @@ import {
   Req,
   Param,
   ParseIntPipe,
+  Query,
 } from '@nestjs/common';
 
 import type { Request } from 'express';
@@ -67,15 +68,24 @@ export class InventoryController {
   @Get('deliveries')
   @Roles(UserRole.ADMIN, UserRole.EMPLOYEE)
   @ApiOperation({ summary: 'Consulter les approvisionnements autorisés' })
-  findAllDeliveries(@Req() req: AuthenticatedRequest) {
-    return this.inventoryService.findAllDeliveries(req.user);
+  findAllDeliveries(
+    @Req() req: AuthenticatedRequest,
+    @Query('farmId') farmId?: string,
+  ) {
+    return this.inventoryService.findAllDeliveries(
+      req.user,
+      farmId !== undefined ? Number(farmId) : undefined,
+    );
   }
 
   @Get('stock')
   @Roles(UserRole.ADMIN, UserRole.EMPLOYEE)
   @ApiOperation({ summary: 'Consulter le stock alimentaire par ferme' })
-  getStock(@Req() req: AuthenticatedRequest) {
-    return this.inventoryService.getStockSummary(req.user);
+  getStock(@Req() req: AuthenticatedRequest, @Query('farmId') farmId?: string) {
+    return this.inventoryService.getStockSummary(
+      req.user,
+      farmId !== undefined ? Number(farmId) : undefined,
+    );
   }
 
   // INVENTAIRES PHYSIQUES
@@ -145,10 +155,16 @@ export class InventoryController {
   @Get('equipment-stock')
   @Roles(UserRole.ADMIN, UserRole.EMPLOYEE)
   @ApiOperation({
-    summary: 'Consulter le stock réel du matériel par ferme',
+    summary: "Consulter le stock matériel d'une exploitation",
   })
-  findAllEquipmentStocks(@Req() req: AuthenticatedRequest) {
-    return this.equipmentStockService.findAllStocks(req.user);
+  findAllEquipmentStocks(
+    @Req() req: AuthenticatedRequest,
+    @Query('farmId') farmId?: string,
+  ) {
+    return this.equipmentStockService.findAllStocks(
+      req.user,
+      farmId !== undefined ? Number(farmId) : undefined,
+    );
   }
 
   @Patch('equipment-stock/:id/distribution')

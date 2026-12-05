@@ -41,18 +41,23 @@ type InventoryRole = "ADMIN" | "EMPLOYEE";
 
 type Props = {
   role?: InventoryRole;
+  farmId?: number;
 };
 
 const COLORS = {
-  background: "#F7F4F1",
+  background: "#EDE3DD", // beige rosé
   white: "#FFFFFF",
-  primary: "#C97965",
-  primaryLight: "#F9E8E3",
-  text: "#292524",
-  secondary: "#89817D",
-  border: "#EAE4DF",
+  primary: "#F26B1D", // orange vif
+  primaryLight: "#FCE5D4", // pêche clair
+  dark: "#8B3A0F", // brun foncé
+  text: "#5A2A0F", // brun très foncé
+  secondary: "#A08675", // brun clair
+  border: "#E6D8CE",
   green: "#648B69",
-  red: "#D96C65",
+  greenLight: "#E8F1E8",
+  orange: "#F59A4B",
+  red: "#E03A2F",
+  redLight: "#FCE9E5",
 };
 
 const today = () => {
@@ -83,7 +88,7 @@ const getErrorMessage = (error: any) => {
   return "Une erreur est survenue. Vérifie ta connexion et réessaie.";
 };
 
-export default function InventoryScreen({ role = "ADMIN" }: Props) {
+export default function InventoryScreen({ role = "ADMIN", farmId }: Props) {
   const isAdmin = role === "ADMIN";
 
   // DONNÉES GÉNÉRALES
@@ -157,8 +162,6 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
 
   const [equipmentHistoryLoading, setEquipmentHistoryLoading] = useState(false);
 
-  const [showEquipmentDropdown, setShowEquipmentDropdown] = useState(false);
-
   // CHARGEMENT
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -173,40 +176,60 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
 
   const loadData = useCallback(async () => {
     try {
-      // DONNÉES DU CATALOGUE ET DU STOCK RÉEL DU MATÉRIEL
+      // Vérifier que l'administrateur possède une ferme sélectionnée.
+      if (isAdmin && (!farmId || !Number.isInteger(farmId))) {
+        setEquipmentList([]);
+        setEquipmentStocks([]);
+        setStock(null);
+        setDeliveries([]);
+        setRecords([]);
+        setFarms([]);
+
+        Alert.alert(
+          "Exploitation introuvable",
+          "Un identifiant de ferme valide est obligatoire. Retourne à la sélection de l'exploitation.",
+        );
+
+        return;
+      }
+
+      // Catalogue commun et stock matériel de la ferme sélectionnée.
       const [equipmentData, equipmentStockData] = await Promise.all([
         getInventoryEquipment(),
-        getEquipmentStocks(),
+        getEquipmentStocks(isAdmin ? farmId : undefined),
       ]);
 
       setEquipmentList(equipmentData);
       setEquipmentStocks(equipmentStockData);
 
-      // DONNÉES ADMINISTRATEUR
+      // Données réservées à l'administrateur.
       if (isAdmin) {
         const [stockData, deliveryData, recordData, farmsData] =
           await Promise.all([
-            getStockSummary(),
-            getFeedDeliveries(),
-            getBandRecords(),
+            getStockSummary(farmId),
+            getFeedDeliveries(farmId),
+            getBandRecords(farmId),
             getFarms(),
           ]);
 
         setStock(stockData);
         setDeliveries(deliveryData);
         setRecords(recordData);
-        setFarms(farmsData);
+
+        // Ne conserver que l'exploitation sélectionnée.
+        setFarms(farmsData.filter((farm) => farm.id === farmId));
       } else {
-        // L'EMPLOYÉ NE VOIT PAS LES DONNÉES ADMINISTRATEUR
         setStock(null);
         setDeliveries([]);
         setRecords([]);
         setFarms([]);
       }
     } catch (error) {
-      Alert.alert("Erreur", getErrorMessage(error));
+      console.error("Erreur chargement inventaire :", error);
+
+      Alert.alert("Erreur de chargement", getErrorMessage(error));
     }
-  }, [isAdmin]);
+  }, [isAdmin, farmId]);
 
   useEffect(() => {
     const initialize = async () => {
@@ -591,6 +614,61 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
     </View>
   );
 
+  // EN-TÊTE DE SECTION ILLUSTRÉ
+  const renderSectionHeader = (
+    emoji: string,
+    title: string,
+    subtitle: string,
+    count?: number,
+  ) => (
+    <View style={styles.sectionHeader}>
+      <View style={styles.sectionIcon}>
+        <Text style={styles.sectionEmoji}>{emoji}</Text>
+      </View>
+
+      <View style={{ flex: 1 }}>
+        <Text style={styles.sectionTitleInline}>{title}</Text>
+        <Text style={styles.inventorySubtitle}>{subtitle}</Text>
+      </View>
+
+      {count !== undefined && (
+        <View style={styles.inventoryCount}>
+          <Text style={styles.inventoryCountText}>{count}</Text>
+        </View>
+      )}
+    </View>
+  );
+
+  // LIGNE DE CHOIX (RADIO)
+  const renderChoice = (
+    label: string,
+    selected: boolean,
+    onPress: () => void,
+    key: number,
+  ) => (
+    <TouchableOpacity
+      key={key}
+      style={[
+        styles.equipmentOption,
+        selected && {
+          borderColor: COLORS.primary,
+          backgroundColor: COLORS.primaryLight,
+        },
+      ]}
+      onPress={onPress}
+    >
+      <View style={styles.rowBetween}>
+        <Text style={styles.equipmentOptionText}>{label}</Text>
+
+        <Ionicons
+          name={selected ? "radio-button-on" : "radio-button-off"}
+          size={21}
+          color={COLORS.primary}
+        />
+      </View>
+    </TouchableOpacity>
+  );
+
   if (loading) {
     return (
       <View style={styles.centered}>
@@ -604,51 +682,61 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
           onRefresh={onRefresh}
+          tintColor={COLORS.primary}
           colors={[COLORS.primary]}
         />
       }
     >
-      {/* EN-TÊTE */}
-      <View style={styles.header}>
-        <View style={styles.headerTextContainer}>
+      {/* EN-TÊTE ILLUSTRÉ */}
+      <View style={styles.hero}>
+        <View style={styles.heroCircleLarge} />
+        <View style={styles.heroCircleSmall} />
+
+        <View style={styles.heroTextBlock}>
           <Text style={styles.title}>Inventaires</Text>
           <Text style={styles.subtitle}>
             {isAdmin
               ? "Gestion des inventaires et du stock"
               : "Inventaires de tes bandes assignées"}
           </Text>
+
+          <TouchableOpacity
+            style={styles.refreshButton}
+            onPress={onRefresh}
+            disabled={refreshing}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="refresh-outline" size={17} color={COLORS.primary} />
+            <Text style={styles.refreshText}>Actualiser</Text>
+          </TouchableOpacity>
         </View>
 
-        <TouchableOpacity
-          style={styles.refreshButton}
-          onPress={onRefresh}
-          disabled={refreshing}
-        >
-          <Ionicons name="refresh-outline" size={22} color={COLORS.primary} />
-        </TouchableOpacity>
+        <View style={styles.heroIllustration}>
+          <View style={styles.heroBigCircle}>
+            <Text style={styles.heroBigEmoji}>📦</Text>
+          </View>
+          <Text style={styles.heroFloatTool}>🔧</Text>
+          <Text style={styles.heroFloatChicken}>🐔</Text>
+        </View>
       </View>
 
       {/* CATALOGUE COMMUN DU MATÉRIEL */}
-      <View style={styles.sectionHeader}>
-        <View>
-          <Text style={styles.sectionTitle}>Catalogue du matériel</Text>
-          <Text style={styles.inventorySubtitle}>
-            Matériels disponibles pour les inventaires
-          </Text>
-        </View>
-
-        <View style={styles.inventoryCount}>
-          <Text style={styles.inventoryCountText}>{equipmentList.length}</Text>
-        </View>
-      </View>
+      {renderSectionHeader(
+        "🔧",
+        "Catalogue du matériel",
+        "Matériels disponibles pour les inventaires",
+        equipmentList.length,
+      )}
 
       <TouchableOpacity
         style={styles.newInventoryButton}
         onPress={() => setShowEquipmentForm((previous) => !previous)}
+        activeOpacity={0.85}
       >
         <Ionicons name="add-circle-outline" size={20} color={COLORS.white} />
         <Text style={styles.newInventoryButtonText}>
@@ -695,13 +783,7 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
             style={styles.equipmentOption}
             onPress={() => setEquipmentActive((previous) => !previous)}
           >
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
+            <View style={styles.rowBetween}>
               <Text style={styles.equipmentOptionText}>Matériel actif</Text>
 
               <Ionicons
@@ -743,26 +825,31 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
       {equipmentList.length > 0 ? (
         equipmentList.map((equipment) => (
           <View key={equipment.id} style={styles.inventoryItemCard}>
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
+            <View style={styles.rowBetween}>
               <Text style={styles.inventoryItemName}>
                 {equipment.designation}
               </Text>
 
-              <Text
-                style={{
-                  color: equipment.actif ? COLORS.green : COLORS.red,
-                  fontSize: 11,
-                  fontWeight: "800",
-                }}
+              <View
+                style={[
+                  styles.activePill,
+                  {
+                    backgroundColor: equipment.actif
+                      ? COLORS.greenLight
+                      : COLORS.redLight,
+                  },
+                ]}
               >
-                {equipment.actif ? "ACTIF" : "INACTIF"}
-              </Text>
+                <Text
+                  style={{
+                    color: equipment.actif ? COLORS.green : COLORS.red,
+                    fontSize: 10,
+                    fontWeight: "800",
+                  }}
+                >
+                  {equipment.actif ? "ACTIF" : "INACTIF"}
+                </Text>
+              </View>
             </View>
 
             {equipment.description ? (
@@ -779,11 +866,9 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
         ))
       ) : (
         <View style={styles.emptyCard}>
-          <Ionicons
-            name="construct-outline"
-            size={28}
-            color={COLORS.secondary}
-          />
+          <View style={styles.emptyIllustration}>
+            <Text style={styles.emptyEmoji}>🔧</Text>
+          </View>
           <Text style={styles.emptyText}>
             Aucun matériel enregistré dans le catalogue.
           </Text>
@@ -794,24 +879,17 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
       {/* STOCK RÉEL DU MATÉRIEL PAR FERME */}
       {/* ============================================ */}
 
-      <View style={styles.sectionHeader}>
-        <View>
-          <Text style={styles.sectionTitle}>Stock réel du matériel</Text>
-          <Text style={styles.inventorySubtitle}>
-            Suivi des équipements et de leur état par ferme
-          </Text>
-        </View>
-
-        <View style={styles.inventoryCount}>
-          <Text style={styles.inventoryCountText}>
-            {equipmentStocks.length}
-          </Text>
-        </View>
-      </View>
+      {renderSectionHeader(
+        "📦",
+        "Stock réel du matériel",
+        "Suivi des équipements et de leur état par ferme",
+        equipmentStocks.length,
+      )}
 
       {/* BOUTON APPROVISIONNEMENT */}
       <TouchableOpacity
         style={styles.newInventoryButton}
+        activeOpacity={0.85}
         onPress={() => {
           setShowEquipmentDeliveryForm((previous) => !previous);
           setDistributionStockId(null);
@@ -836,41 +914,14 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
 
           {equipmentList
             .filter((equipment) => equipment.actif)
-            .map((equipment) => (
-              <TouchableOpacity
-                key={equipment.id}
-                style={[
-                  styles.equipmentOption,
-                  deliveryEquipmentId === equipment.id && {
-                    borderColor: COLORS.primary,
-                    backgroundColor: COLORS.primaryLight,
-                  },
-                ]}
-                onPress={() => setDeliveryEquipmentId(equipment.id)}
-              >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <Text style={styles.equipmentOptionText}>
-                    {equipment.designation}
-                  </Text>
-
-                  <Ionicons
-                    name={
-                      deliveryEquipmentId === equipment.id
-                        ? "radio-button-on"
-                        : "radio-button-off"
-                    }
-                    size={21}
-                    color={COLORS.primary}
-                  />
-                </View>
-              </TouchableOpacity>
-            ))}
+            .map((equipment) =>
+              renderChoice(
+                equipment.designation,
+                deliveryEquipmentId === equipment.id,
+                () => setDeliveryEquipmentId(equipment.id),
+                equipment.id,
+              ),
+            )}
 
           {/* CHOIX DE LA FERME : ADMIN UNIQUEMENT */}
           {isAdmin && (
@@ -879,39 +930,14 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
                 Ferme destinataire *
               </Text>
 
-              {farms.map((farm) => (
-                <TouchableOpacity
-                  key={farm.id}
-                  style={[
-                    styles.equipmentOption,
-                    deliveryFarmId === farm.id && {
-                      borderColor: COLORS.primary,
-                      backgroundColor: COLORS.primaryLight,
-                    },
-                  ]}
-                  onPress={() => setDeliveryFarmId(farm.id)}
-                >
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
-                    <Text style={styles.equipmentOptionText}>{farm.nom}</Text>
-
-                    <Ionicons
-                      name={
-                        deliveryFarmId === farm.id
-                          ? "radio-button-on"
-                          : "radio-button-off"
-                      }
-                      size={21}
-                      color={COLORS.primary}
-                    />
-                  </View>
-                </TouchableOpacity>
-              ))}
+              {farms.map((farm) =>
+                renderChoice(
+                  farm.nom,
+                  deliveryFarmId === farm.id,
+                  () => setDeliveryFarmId(farm.id),
+                  farm.id,
+                ),
+              )}
             </>
           )}
 
@@ -970,50 +996,26 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
       {equipmentStocks.length > 0 ? (
         equipmentStocks.map((item) => (
           <View key={item.id} style={styles.inventoryItemCard}>
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
+            <View style={styles.rowBetween}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.inventoryItemName}>
                   {item.equipment.designation}
                 </Text>
 
                 <Text style={styles.inventorySubtitle}>
-                  Ferme : {item.farm.nom}
+                  🏡 Ferme : {item.farm.nom}
                 </Text>
               </View>
 
-              <View
-                style={{
-                  backgroundColor: COLORS.primaryLight,
-                  paddingHorizontal: 10,
-                  paddingVertical: 6,
-                  borderRadius: 10,
-                }}
-              >
-                <Text
-                  style={{
-                    color: COLORS.primary,
-                    fontWeight: "800",
-                    fontSize: 13,
-                  }}
-                >
+              <View style={styles.totalPill}>
+                <Text style={styles.totalPillText}>
                   {formatNumber(item.quantite_totale)} {item.equipment.unite}
                 </Text>
               </View>
             </View>
 
             <View style={{ marginTop: 14, gap: 9 }}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                }}
-              >
+              <View style={styles.rowBetween}>
                 <Text style={{ color: COLORS.green, fontWeight: "700" }}>
                   Bon état
                 </Text>
@@ -1022,17 +1024,10 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
                 </Text>
               </View>
 
-              <View
-                style={{
-                  height: 7,
-                  backgroundColor: COLORS.border,
-                  borderRadius: 10,
-                  overflow: "hidden",
-                }}
-              >
+              <View style={styles.progressBackground}>
                 <View
                   style={{
-                    height: 7,
+                    height: 8,
                     width: `${
                       Number(item.quantite_totale) > 0
                         ? (Number(item.bon_etat) /
@@ -1046,13 +1041,8 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
                 />
               </View>
 
-              <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                }}
-              >
-                <Text style={{ color: "#C58A42", fontWeight: "700" }}>
+              <View style={styles.rowBetween}>
+                <Text style={{ color: COLORS.orange, fontWeight: "700" }}>
                   Endommagé
                 </Text>
                 <Text style={{ color: COLORS.text, fontWeight: "700" }}>
@@ -1060,12 +1050,7 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
                 </Text>
               </View>
 
-              <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                }}
-              >
+              <View style={styles.rowBetween}>
                 <Text style={{ color: COLORS.red, fontWeight: "700" }}>
                   Hors service
                 </Text>
@@ -1075,15 +1060,7 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
               </View>
             </View>
 
-            <View
-              style={{
-                borderTopWidth: 1,
-                borderTopColor: COLORS.border,
-                marginTop: 14,
-                paddingTop: 12,
-                gap: 9,
-              }}
-            >
+            <View style={styles.stockActions}>
               <TouchableOpacity
                 style={styles.equipmentOption}
                 onPress={() => {
@@ -1098,13 +1075,7 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
                   setShowEquipmentDeliveryForm(false);
                 }}
               >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                  }}
-                >
+                <View style={styles.rowBetween}>
                   <Text style={styles.equipmentOptionText}>
                     Répartir les quantités
                   </Text>
@@ -1121,13 +1092,7 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
                 style={styles.equipmentOption}
                 onPress={() => handleLoadEquipmentHistory(item.id)}
               >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                  }}
-                >
+                <View style={styles.rowBetween}>
                   <Text style={styles.equipmentOptionText}>
                     Historique des mouvements
                   </Text>
@@ -1143,14 +1108,7 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
 
             {/* FORMULAIRE DE RÉPARTITION */}
             {distributionStockId === item.id && (
-              <View
-                style={{
-                  marginTop: 14,
-                  padding: 12,
-                  backgroundColor: COLORS.background,
-                  borderRadius: 12,
-                }}
-              >
+              <View style={styles.subPanel}>
                 <Text style={styles.inventoryFormTitle}>
                   Répartition du matériel
                 </Text>
@@ -1227,21 +1185,8 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
 
             {/* HISTORIQUE DU STOCK SÉLECTIONNÉ */}
             {selectedHistoryStockId === item.id && (
-              <View
-                style={{
-                  marginTop: 14,
-                  padding: 12,
-                  backgroundColor: COLORS.background,
-                  borderRadius: 12,
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
+              <View style={styles.subPanel}>
+                <View style={styles.rowBetween}>
                   <Text style={styles.inventoryFormTitle}>
                     Historique des mouvements
                   </Text>
@@ -1264,17 +1209,7 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
                   <ActivityIndicator color={COLORS.primary} />
                 ) : equipmentMovements.length > 0 ? (
                   equipmentMovements.map((movement) => (
-                    <View
-                      key={movement.id}
-                      style={{
-                        padding: 13,
-                        marginBottom: 10,
-                        backgroundColor: COLORS.background,
-                        borderRadius: 12,
-                        borderWidth: 1,
-                        borderColor: COLORS.border,
-                      }}
-                    >
+                    <View key={movement.id} style={styles.movementCard}>
                       <Text
                         style={{
                           color:
@@ -1332,7 +1267,9 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
         ))
       ) : (
         <View style={styles.emptyCard}>
-          <Ionicons name="cube-outline" size={28} color={COLORS.secondary} />
+          <View style={styles.emptyIllustration}>
+            <Text style={styles.emptyEmoji}>📦</Text>
+          </View>
           <Text style={styles.emptyText}>
             Aucun stock matériel disponible pour cette ferme.
           </Text>
@@ -1342,7 +1279,11 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
       {/* APPROVISIONNEMENT EN ALIMENT : ADMIN ET EMPLOYEE */}
 
       <View>
-        <Text style={styles.sectionTitle}>Nouvel approvisionnement</Text>
+        {renderSectionHeader(
+          "🌾",
+          "Nouvel approvisionnement",
+          "Réception d'aliment (en tonnes)",
+        )}
 
         <View style={styles.formCard}>
           {/* CHOIX DE LA FERME : ADMIN UNIQUEMENT */}
@@ -1352,39 +1293,14 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
                 Ferme destinataire *
               </Text>
 
-              {farms.map((farm) => (
-                <TouchableOpacity
-                  key={farm.id}
-                  style={[
-                    styles.equipmentOption,
-                    feedDeliveryFarmId === farm.id && {
-                      borderColor: COLORS.primary,
-                      backgroundColor: COLORS.primaryLight,
-                    },
-                  ]}
-                  onPress={() => setFeedDeliveryFarmId(farm.id)}
-                >
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
-                    <Text style={styles.equipmentOptionText}>{farm.nom}</Text>
-
-                    <Ionicons
-                      name={
-                        feedDeliveryFarmId === farm.id
-                          ? "radio-button-on"
-                          : "radio-button-off"
-                      }
-                      size={21}
-                      color={COLORS.primary}
-                    />
-                  </View>
-                </TouchableOpacity>
-              ))}
+              {farms.map((farm) =>
+                renderChoice(
+                  farm.nom,
+                  feedDeliveryFarmId === farm.id,
+                  () => setFeedDeliveryFarmId(farm.id),
+                  farm.id,
+                ),
+              )}
             </>
           )}
 
@@ -1417,15 +1333,17 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
           )}
 
           <View style={styles.conversionBox}>
-            <Ionicons
-              name="calculator-outline"
-              size={22}
-              color={COLORS.green}
-            />
+            <View style={styles.conversionIcon}>
+              <Ionicons
+                name="calculator-outline"
+                size={20}
+                color={COLORS.green}
+              />
+            </View>
 
-            <View style={{ flex: 1, marginLeft: 10 }}>
+            <View style={{ flex: 1 }}>
               <Text
-                style={{ fontSize: 14, fontWeight: "600", color: COLORS.green }}
+                style={{ fontSize: 14, fontWeight: "700", color: COLORS.green }}
               >
                 Total sacs :{" "}
                 {formatNumber(
@@ -1467,12 +1385,13 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
         {/* CONTENEUR DE L'HISTORIQUE */}
         <View>
           {/* HISTORIQUE DES MOUVEMENTS : ADMIN UNIQUEMENT */}
-
-          {/* HISTORIQUE DES MOUVEMENTS : ADMIN UNIQUEMENT */}
-
           {isAdmin && (
             <>
-              <Text style={styles.sectionTitle}>Historique des mouvements</Text>
+              {renderSectionHeader(
+                "📋",
+                "Historique des mouvements",
+                "Entrées et sorties d'aliment",
+              )}
 
               <View style={styles.movementLegend}>
                 <Text style={styles.legendEntry}>+ Entrées</Text>
@@ -1489,7 +1408,9 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
                         style={[
                           styles.historyIcon,
                           {
-                            backgroundColor: isEntry ? "#EDF4ED" : "#FCEBE9",
+                            backgroundColor: isEntry
+                              ? COLORS.greenLight
+                              : COLORS.redLight,
                           },
                         ]}
                       >
@@ -1537,6 +1458,9 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
                 })
               ) : (
                 <View style={styles.emptyCard}>
+                  <View style={styles.emptyIllustration}>
+                    <Text style={styles.emptyEmoji}>📋</Text>
+                  </View>
                   <Text style={styles.emptyText}>
                     Aucun mouvement de stock enregistré.
                   </Text>
@@ -1550,13 +1474,22 @@ export default function InventoryScreen({ role = "ADMIN" }: Props) {
   );
 }
 
+// Ombre douce commune aux cartes.
+const softShadow = {
+  shadowColor: "#8B3A0F",
+  shadowOffset: { width: 0, height: 6 },
+  shadowOpacity: 0.1,
+  shadowRadius: 14,
+  elevation: 3,
+} as const;
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
   },
   content: {
-    padding: 16,
+    padding: 20,
     paddingBottom: 35,
   },
   centered: {
@@ -1569,70 +1502,148 @@ const styles = StyleSheet.create({
     marginTop: 12,
     color: COLORS.secondary,
   },
-  header: {
+  rowBetween: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 25,
   },
-  headerTextContainer: {
+
+  /* Bandeau */
+  hero: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 26,
+    padding: 20,
+    marginBottom: 14,
+    overflow: "hidden",
+  },
+  heroCircleLarge: {
+    position: "absolute",
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: "rgba(242, 107, 29, 0.12)",
+    right: -45,
+    top: -55,
+  },
+  heroCircleSmall: {
+    position: "absolute",
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(255, 255, 255, 0.55)",
+    left: -22,
+    bottom: -26,
+  },
+  heroTextBlock: {
     flex: 1,
-    paddingRight: 10,
+    paddingRight: 8,
   },
   title: {
-    fontSize: 23,
-    fontWeight: "800",
+    fontSize: 24,
+    fontWeight: "900",
     color: COLORS.text,
   },
   subtitle: {
     color: COLORS.secondary,
-    fontSize: 13,
-    marginTop: 5,
+    fontSize: 12,
+    marginTop: 6,
+    lineHeight: 18,
   },
   refreshButton: {
-    width: 43,
-    height: 43,
-    borderRadius: 13,
-    backgroundColor: COLORS.white,
-    justifyContent: "center",
+    alignSelf: "flex-start",
+    flexDirection: "row",
     alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(255, 255, 255, 0.8)",
+    paddingVertical: 8,
+    paddingHorizontal: 13,
+    borderRadius: 12,
+    marginTop: 14,
   },
+  refreshText: {
+    color: COLORS.primary,
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  heroIllustration: {
+    width: 92,
+    height: 92,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroBigCircle: {
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: COLORS.white,
+    alignItems: "center",
+    justifyContent: "center",
+    ...softShadow,
+  },
+  heroBigEmoji: { fontSize: 38 },
+  heroFloatTool: {
+    position: "absolute",
+    fontSize: 21,
+    right: -2,
+    top: 0,
+  },
+  heroFloatChicken: {
+    position: "absolute",
+    fontSize: 22,
+    left: -6,
+    bottom: 4,
+  },
+
+  /* Sections */
   sectionHeader: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 12,
+    gap: 12,
+    marginTop: 16,
+    marginBottom: 14,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "800",
+  sectionIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sectionEmoji: { fontSize: 22 },
+  sectionTitleInline: {
+    fontSize: 17,
+    fontWeight: "900",
     color: COLORS.text,
-    marginBottom: 13,
-    marginTop: 12,
   },
   inventorySubtitle: {
     color: COLORS.secondary,
     fontSize: 12,
     lineHeight: 18,
-    marginTop: 5,
+    marginTop: 3,
     marginBottom: 4,
   },
   inventoryCount: {
     backgroundColor: COLORS.primaryLight,
-    width: 35,
-    height: 35,
-    borderRadius: 18,
+    minWidth: 34,
+    height: 34,
+    borderRadius: 17,
+    paddingHorizontal: 8,
     justifyContent: "center",
     alignItems: "center",
   },
   inventoryCountText: {
     color: COLORS.primary,
-    fontWeight: "800",
+    fontWeight: "900",
   },
+
+  /* Boutons */
   newInventoryButton: {
-    backgroundColor: COLORS.primary,
-    minHeight: 48,
-    borderRadius: 12,
+    backgroundColor: COLORS.dark,
+    minHeight: 50,
+    borderRadius: 14,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
@@ -1644,174 +1655,43 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
   },
+
+  /* Formulaires */
   formCard: {
     backgroundColor: COLORS.white,
-    padding: 16,
-    borderRadius: 17,
+    padding: 18,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: COLORS.border,
     marginBottom: 18,
+    ...softShadow,
   },
   inventoryFormTitle: {
     color: COLORS.text,
     fontSize: 16,
-    fontWeight: "800",
+    fontWeight: "900",
     marginBottom: 15,
   },
-  bandList: {
-    marginBottom: 15,
-  },
-  bandOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: COLORS.background,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 8,
-  },
-  bandOptionActive: {
-    backgroundColor: COLORS.primaryLight,
-    borderColor: COLORS.primary,
-  },
-  bandOptionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: COLORS.white,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  bandOptionInfo: {
-    flex: 1,
-    marginLeft: 10,
-  },
-  bandOptionName: {
-    color: COLORS.text,
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  bandOptionDetails: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    marginTop: 3,
-  },
-  inventoryCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: 15,
-    padding: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  inventoryIcon: {
-    width: 43,
-    height: 43,
-    borderRadius: 12,
-    backgroundColor: COLORS.primaryLight,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  inventoryInfo: {
-    flex: 1,
-    marginLeft: 11,
-    paddingRight: 6,
-  },
-  inventoryName: {
-    color: COLORS.text,
-    fontWeight: "800",
-    fontSize: 14,
-  },
-  inventoryDate: {
-    color: COLORS.secondary,
-    fontSize: 12,
-    marginTop: 4,
-  },
-  inventoryBand: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    marginTop: 3,
-  },
-  inventoryItems: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    marginTop: 4,
-  },
-  inventoryStatus: {
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 15,
-    alignSelf: "flex-start",
-  },
-  inventoryCompleted: {
-    backgroundColor: "#EDF4ED",
-  },
-  inventoryDraft: {
-    backgroundColor: COLORS.primaryLight,
-  },
-  inventoryStatusText: {
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  inventoryDetailCard: {
-    backgroundColor: COLORS.white,
-    padding: 16,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 18,
-  },
-  inventoryDetailHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  detailHeaderText: {
-    flex: 1,
-    paddingRight: 10,
-  },
-  inventoryDetailTitle: {
-    color: COLORS.text,
-    fontSize: 17,
-    fontWeight: "800",
-  },
-  closeDetailButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: COLORS.background,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  inventoryDetailSection: {
-    color: COLORS.text,
-    fontWeight: "800",
-    fontSize: 14,
-    marginTop: 20,
-    marginBottom: 10,
-  },
+
+  /* Cartes matériel */
   inventoryItemCard: {
-    backgroundColor: COLORS.background,
-    borderRadius: 12,
-    padding: 13,
-    marginBottom: 10,
+    backgroundColor: COLORS.white,
+    borderRadius: 22,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...softShadow,
   },
   inventoryItemName: {
     color: COLORS.text,
-    fontWeight: "800",
+    fontWeight: "900",
     fontSize: 14,
   },
   inventoryItemType: {
     color: COLORS.secondary,
     fontSize: 11,
     marginTop: 4,
-  },
-  inventoryItemQuantities: {
-    marginTop: 10,
-    gap: 5,
   },
   inventoryQuantityText: {
     color: COLORS.text,
@@ -1820,91 +1700,63 @@ const styles = StyleSheet.create({
     marginTop: 5,
     marginBottom: 3,
   },
-  inventoryDifference: {
-    marginTop: 7,
-    fontWeight: "800",
+  activePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
   },
-  itemFormCard: {
+  totalPill: {
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 11,
+  },
+  totalPillText: {
+    color: COLORS.primary,
+    fontWeight: "900",
+    fontSize: 13,
+  },
+  progressBackground: {
+    height: 8,
     backgroundColor: COLORS.background,
-    padding: 14,
-    borderRadius: 13,
-    marginBottom: 18,
-  },
-  itemTypeRow: {
-    flexDirection: "row",
-    gap: 7,
-    marginBottom: 16,
-  },
-  itemTypeButton: {
-    flex: 1,
-    paddingVertical: 11,
     borderRadius: 10,
+    overflow: "hidden",
+  },
+  stockActions: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    marginTop: 14,
+    paddingTop: 12,
+    gap: 9,
+  },
+  subPanel: {
+    marginTop: 14,
+    padding: 14,
+    backgroundColor: COLORS.background,
+    borderRadius: 16,
+  },
+  movementCard: {
+    padding: 13,
+    marginBottom: 10,
+    backgroundColor: COLORS.white,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
-    alignItems: "center",
-    backgroundColor: COLORS.white,
   },
-  itemTypeButtonActive: {
-    backgroundColor: COLORS.primaryLight,
-    borderColor: COLORS.primary,
-  },
-  itemTypeButtonText: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  itemTypeButtonTextActive: {
-    color: COLORS.primary,
-  },
-  infoBox: {
-    backgroundColor: "#EDF4ED",
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 15,
-  },
-  infoText: {
-    color: COLORS.green,
-    fontSize: 12,
-    fontWeight: "700",
-    marginBottom: 4,
-  },
+
+  /* Choix & options */
   equipmentOption: {
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
-    padding: 12,
+    borderRadius: 13,
+    padding: 13,
     marginBottom: 8,
-  },
-  equipmentOptionActive: {
-    borderColor: COLORS.primary,
-    backgroundColor: COLORS.primaryLight,
   },
   equipmentOptionText: {
     color: COLORS.text,
     fontSize: 13,
     fontWeight: "700",
-  },
-  equipmentDropdown: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    padding: 8,
-    marginTop: 5,
-    marginBottom: 10,
-  },
-  equipmentDetailCard: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 11,
-    padding: 11,
-    marginTop: 8,
-    marginBottom: 8,
-  },
-  equipmentStateLabel: {
-    marginTop: 12,
   },
   cancelButton: {
     minHeight: 44,
@@ -1917,19 +1769,34 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
   },
+
+  /* États vides */
   emptyCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 16,
-    padding: 25,
+    borderRadius: 22,
+    padding: 24,
     alignItems: "center",
     marginBottom: 15,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
+  emptyIllustration: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyEmoji: { fontSize: 32 },
   emptyText: {
     color: COLORS.secondary,
     textAlign: "center",
-    marginTop: 7,
+    marginTop: 10,
     fontSize: 13,
   },
+
+  /* Champs */
   field: {
     marginBottom: 15,
   },
@@ -1940,11 +1807,11 @@ const styles = StyleSheet.create({
     marginBottom: 7,
   },
   input: {
-    minHeight: 47,
+    minHeight: 48,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 11,
-    paddingHorizontal: 13,
+    borderRadius: 14,
+    paddingHorizontal: 14,
     color: COLORS.text,
     fontSize: 14,
     backgroundColor: COLORS.background,
@@ -1956,34 +1823,24 @@ const styles = StyleSheet.create({
   conversionBox: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#EDF4ED",
-    borderRadius: 12,
+    backgroundColor: COLORS.greenLight,
+    borderRadius: 14,
     padding: 13,
     marginBottom: 17,
     gap: 12,
   },
-  conversionInfo: {
-    flex: 1,
-  },
-  conversionTitle: {
-    color: COLORS.secondary,
-    fontSize: 12,
-  },
-  conversionValue: {
-    color: COLORS.green,
-    fontSize: 20,
-    fontWeight: "800",
-    marginTop: 3,
-  },
-  conversionHint: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    marginTop: 2,
+  conversionIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: COLORS.white,
+    alignItems: "center",
+    justifyContent: "center",
   },
   submitButton: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.dark,
     minHeight: 50,
-    borderRadius: 12,
+    borderRadius: 14,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
@@ -1998,6 +1855,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
   },
+  submitButtonText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+
+  /* Historique des mouvements d'aliment */
   movementLegend: {
     flexDirection: "row",
     gap: 18,
@@ -2006,28 +1871,28 @@ const styles = StyleSheet.create({
   legendEntry: {
     color: COLORS.green,
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "800",
   },
   legendExit: {
     color: COLORS.red,
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "800",
   },
   historyCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 15,
+    borderRadius: 22,
     padding: 14,
     flexDirection: "row",
     alignItems: "center",
     marginBottom: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
+    ...softShadow,
   },
   historyIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: COLORS.primaryLight,
+    width: 44,
+    height: 44,
+    borderRadius: 15,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -2037,7 +1902,7 @@ const styles = StyleSheet.create({
   },
   historyName: {
     color: COLORS.text,
-    fontWeight: "800",
+    fontWeight: "900",
     fontSize: 14,
   },
   historyDate: {
@@ -2054,25 +1919,11 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
   },
   historyNumber: {
-    color: COLORS.green,
-    fontWeight: "800",
+    fontWeight: "900",
     fontSize: 17,
   },
   historyUnit: {
     color: COLORS.secondary,
     fontSize: 11,
-  },
-
-  conversionText: {
-    fontSize: 13,
-    color: COLORS.text,
-    marginVertical: 2,
-  },
-
-  submitButtonText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
-    textAlign: "center",
   },
 });

@@ -152,10 +152,8 @@ export class InventoryService {
   // HISTORIQUE DES APPROVISIONNEMENTS
   // --------------------------------------------------
 
-  async findAllDeliveries(user: AuthenticatedUser) {
-    if (user.role !== UserRole.ADMIN && user.role !== UserRole.EMPLOYEE) {
-      throw new ForbiddenException('Accès non autorisé.');
-    }
+  async findAllDeliveries(user: AuthenticatedUser, requestedFarmId?: number) {
+    const farmId = await this.getAuthorizedFarmId(user, requestedFarmId);
 
     const query = this.deliveryRepository
       .createQueryBuilder('delivery')
@@ -174,13 +172,8 @@ export class InventoryService {
         'farm.nom',
         'createdBy.id',
         'createdBy.nom',
-      ]);
-
-    if (user.role === UserRole.EMPLOYEE) {
-      const farmId = await this.getAuthorizedFarmId(user);
-
-      query.where('farm.id = :farmId', { farmId });
-    }
+      ])
+      .where('farm.id = :farmId', { farmId });
 
     return query
       .orderBy('delivery.date_reception', 'DESC')
@@ -189,7 +182,7 @@ export class InventoryService {
   }
 
   // --------------------------------------------------
-  // NORMALISER UN CODE ALIMENTAIRE
+  // CALCULER LE STOCK ALIMENTAIRE PAR FERME
   // --------------------------------------------------
 
   private normalizeFeedCode(code: string): string {
@@ -201,39 +194,24 @@ export class InventoryService {
       .toUpperCase();
   }
 
-  // --------------------------------------------------
-  // CALCULER LE STOCK ALIMENTAIRE PAR FERME
-  // --------------------------------------------------
+  async getStockSummary(user: AuthenticatedUser, requestedFarmId?: number) {
+    // 1. Déterminer et vérifier l'exploitation autorisée.
+    const farmId = await this.getAuthorizedFarmId(user, requestedFarmId);
 
-  async getStockSummary(user: AuthenticatedUser) {
-    let farmId: number | undefined;
-
-    if (user.role === UserRole.EMPLOYEE) {
-      farmId = await this.getAuthorizedFarmId(user);
-    } else if (user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException('Accès non autorisé.');
-    }
-
-    const deliveryQuery = this.deliveryRepository
+    // 2. Récupérer les approvisionnements de cette exploitation.
+    const deliveries = await this.deliveryRepository
       .createQueryBuilder('delivery')
-      .leftJoinAndSelect('delivery.farm', 'farm');
+      .innerJoinAndSelect('delivery.farm', 'farm')
+      .where('farm.id = :farmId', { farmId })
+      .getMany();
 
-    if (farmId !== undefined) {
-      deliveryQuery.where('farm.id = :farmId', { farmId });
-    }
-
-    const deliveries = await deliveryQuery.getMany();
-
-    const consumptionQuery = this.bandRecordRepository
+    // 3. Récupérer les consommations des bandes de cette exploitation.
+    const consumptions = await this.bandRecordRepository
       .createQueryBuilder('record')
       .innerJoinAndSelect('record.band', 'band')
-      .innerJoinAndSelect('band.farm', 'farm');
-
-    if (farmId !== undefined) {
-      consumptionQuery.where('farm.id = :farmId', { farmId });
-    }
-
-    const consumptions = await consumptionQuery.getMany();
+      .innerJoinAndSelect('band.farm', 'farm')
+      .where('farm.id = :farmId', { farmId })
+      .getMany();
 
     type StockValues = {
       total_recu: number;
@@ -241,32 +219,11 @@ export class InventoryService {
       consommation_sans_code: number;
     };
 
-    type FarmStock = {
-      id: number;
-      nom: string;
-      stocks: Map<string, StockValues>;
-    };
+    // 4. Préparer les stocks de l'exploitation sélectionnée.
+    const stocksMap = new Map<string, StockValues>();
 
-    const farmStocks = new Map<number, FarmStock>();
-
-    const getFarmStock = (id: number, nom: string): FarmStock => {
-      let entry = farmStocks.get(id);
-
-      if (!entry) {
-        entry = {
-          id,
-          nom,
-          stocks: new Map<string, StockValues>(),
-        };
-
-        farmStocks.set(id, entry);
-      }
-
-      return entry;
-    };
-
-    const getCodeStock = (farm: FarmStock, code: string): StockValues => {
-      let values = farm.stocks.get(code);
+    const getCodeStock = (code: string): StockValues => {
+      let values = stocksMap.get(code);
 
       if (!values) {
         values = {
@@ -275,108 +232,99 @@ export class InventoryService {
           consommation_sans_code: 0,
         };
 
-        farm.stocks.set(code, values);
+        stocksMap.set(code, values);
       }
 
       return values;
     };
 
-    // Additionner les approvisionnements de chaque ferme.
+    // 5. Additionner les approvisionnements.
     for (const delivery of deliveries) {
-      if (!delivery.farm) {
-        continue;
-      }
-
-      const farm = getFarmStock(delivery.farm.id, delivery.farm.nom);
-
       const code = this.normalizeFeedCode(delivery.code_aliment || '');
 
       if (!code) {
         continue;
       }
 
-      const values = getCodeStock(farm, code);
+      const values = getCodeStock(code);
 
       values.total_recu += Number(delivery.nombre_sacs) || 0;
     }
 
-    // Additionner les consommations de chaque ferme.
+    // 6. Additionner les consommations.
     for (const record of consumptions) {
-      const recordFarm = record.band?.farm;
-
-      if (!recordFarm) {
-        continue;
-      }
-
-      const farm = getFarmStock(recordFarm.id, recordFarm.nom);
-
       const code = this.normalizeFeedCode(record.code_aliment || '');
 
       if (!code) {
-        const values = getCodeStock(farm, 'SANS_CODE');
+        const values = getCodeStock('SANS_CODE');
+
         values.consommation_sans_code += Number(record.nombre_sacs) || 0;
 
         continue;
       }
 
-      const values = getCodeStock(farm, code);
+      const values = getCodeStock(code);
 
       values.total_consomme += Number(record.nombre_sacs) || 0;
     }
 
-    // Préparer le résultat pour chaque ferme.
-    const fermes = Array.from(farmStocks.values()).map((farm) => {
-      const stocks = Array.from(farm.stocks.entries())
-        .filter(([code]) => code !== 'SANS_CODE')
-        .map(([code, values]) => {
-          const totalRecu = Math.round(values.total_recu * 100) / 100;
+    // 7. Construire le stock alimentaire.
+    const stocks = Array.from(stocksMap.entries())
+      .filter(([code]) => code !== 'SANS_CODE')
+      .map(([code, values]) => {
+        const totalRecu = Math.round(values.total_recu * 100) / 100;
 
-          const totalConsomme = Math.round(values.total_consomme * 100) / 100;
+        const totalConsomme = Math.round(values.total_consomme * 100) / 100;
 
-          return {
-            code_aliment: code,
-            total_recu: totalRecu,
-            total_consomme: totalConsomme,
-            stock_disponible:
-              Math.round((totalRecu - totalConsomme) * 100) / 100,
-          };
-        });
+        return {
+          code_aliment: code,
+          total_recu: totalRecu,
+          total_consomme: totalConsomme,
+          stock_disponible: Math.round((totalRecu - totalConsomme) * 100) / 100,
+        };
+      });
 
-      const sansCode = farm.stocks.get('SANS_CODE');
+    // 8. Récupérer la consommation sans code alimentaire.
+    const sansCode = stocksMap.get('SANS_CODE');
 
-      const consommationSansCode = sansCode?.consommation_sans_code ?? 0;
+    const consommationSansCode = sansCode?.consommation_sans_code ?? 0;
 
-      return {
-        farmId: farm.id,
-        nom_ferme: farm.nom,
-        unite: 'sacs',
-        nombre_types_aliments: stocks.length,
-        stocks,
-        consommation_sans_code: Math.round(consommationSansCode * 100) / 100,
-      };
+    // 9. Récupérer le nom de l'exploitation.
+    const farm = await this.farmRepository.findOneBy({
+      id: farmId,
     });
 
-    // Les anciennes livraisons sans ferme restent séparées.
-    const livraisonsSansFerme =
-      user.role === UserRole.ADMIN
+    if (!farm) {
+      throw new NotFoundException('Exploitation introuvable.');
+    }
+
+    // 10. Conserver les anciennes livraisons sans exploitation
+    // uniquement dans une consultation globale de l'administrateur.
+    const anciennesLivraisons =
+      user.role === UserRole.ADMIN && requestedFarmId === undefined
         ? await this.deliveryRepository
             .createQueryBuilder('delivery')
             .where('delivery.farmId IS NULL')
             .orderBy('delivery.date_reception', 'DESC')
             .getMany()
+            .then((livraisons) =>
+              livraisons.map((delivery) => ({
+                id: delivery.id,
+                code_aliment: delivery.code_aliment,
+                date_reception: delivery.date_reception,
+                nombre_sacs: Number(delivery.nombre_sacs),
+              })),
+            )
         : [];
 
-    const anciennesLivraisons = livraisonsSansFerme.map((delivery) => ({
-      id: delivery.id,
-      code_aliment: delivery.code_aliment,
-      date_reception: delivery.date_reception,
-      nombre_sacs: Number(delivery.nombre_sacs),
-    }));
-
+    // 11. Retourner uniquement les données de cette exploitation.
     return {
+      farmId: farm.id,
+      nom_ferme: farm.nom,
       unite: 'sacs',
-      nombre_fermes: fermes.length,
-      fermes,
+      nombre_types_aliments: stocks.length,
+      stocks,
+      consommation_sans_code: Math.round(consommationSansCode * 100) / 100,
       anciennes_livraisons_sans_ferme: anciennesLivraisons,
     };
   }

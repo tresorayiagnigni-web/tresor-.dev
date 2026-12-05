@@ -1,7 +1,7 @@
 
-import { api } from './api';
+import { api } from "./api";
 
-export type BandStatus = 'GROWING' | 'TRANSFERRED' | 'ARCHIVED';
+export type BandStatus = "CROISSANCE" | "TRANSFERRED" | "ARCHIVED";
 
 export type FarmSummary = {
   id: number;
@@ -23,6 +23,8 @@ export type Bande = {
   numero_batiment: string;
   race: string;
   date_demarrage: string;
+  date_debut_ponte?: string | null;
+  suivi_ponte_actif: boolean;
   effectif_initial: number;
   aliment_demarrage?: string | null;
   status: BandStatus;
@@ -48,16 +50,17 @@ export type UpdateBandeDto = Partial<CreateBandeDto> & {
 };
 
 // Récupérer les bandes accessibles à l'utilisateur connecté
-export const getBandes = async (): Promise<Bande[]> => {
-  const res = await api.get<Bande[]>('/bands');
+export const getBandes = async (farmId?: number): Promise<Bande[]> => {
+  const res = await api.get<Bande[]>("/bands", {
+    params: farmId ? { farmId } : {},
+  });
+
   return res.data;
 };
 
 // Créer une bande (ADMIN uniquement)
-export const createBande = async (
-  data: CreateBandeDto,
-): Promise<Bande> => {
-  const res = await api.post<Bande>('/bands', data);
+export const createBande = async (data: CreateBandeDto): Promise<Bande> => {
+  const res = await api.post<Bande>("/bands", data);
   return res.data;
 };
 
@@ -73,6 +76,14 @@ export const updateBande = async (
   data: UpdateBandeDto,
 ): Promise<Bande> => {
   const res = await api.patch<Bande>(`/bands/${id}`, data);
+  return res.data;
+};
+
+// Démarrer le suivi de ponte d'une bande (ADMIN uniquement)
+export const demarrerSuiviPonte = async (
+  id: number,
+): Promise<Bande> => {
+  const res = await api.patch<Bande>(`/bands/${id}/demarrer-ponte`);
   return res.data;
 };
 

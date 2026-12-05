@@ -1,4 +1,3 @@
-
 import {
   Controller,
   Get,
@@ -26,9 +25,7 @@ import { UserRole } from './entities/user.entity.js';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
 export class UsersController {
-  constructor(
-    private readonly usersService: UsersService,
-  ) {}
+  constructor(private readonly usersService: UsersService) {}
 
   // Créer un compte employé
   @Post()
@@ -40,6 +37,12 @@ export class UsersController {
   @Get()
   findAll() {
     return this.usersService.findAll();
+  }
+
+  // Récupérer les employés d'une exploitation
+  @Get('exploitation/:farmId')
+  findByFarm(@Param('farmId', ParseIntPipe) farmId: number) {
+    return this.usersService.findByFarmId(farmId);
   }
 
   // Récupérer un employé par son ID
@@ -63,19 +66,16 @@ export class UsersController {
     @Param('id', ParseIntPipe) id: number,
     @Body() updateStatusDto: UpdateUserStatusDto,
   ) {
-    return this.usersService.updateStatus(
-      id,
-      updateStatusDto.status,
-    );
+    return this.usersService.updateStatus(id, updateStatusDto.status);
   }
-  
-  @Delete(':id')
-remove(@Param('id', ParseIntPipe) id: number) {
-  return this.usersService.remove(id);
-}
 
-@Post(':id/restore')
-restore(@Param('id', ParseIntPipe) id: number) {
-  return this.usersService.restore(id);
-}
+  @Delete(':id')
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.usersService.remove(id);
+  }
+
+  @Post(':id/restore')
+  restore(@Param('id', ParseIntPipe) id: number) {
+    return this.usersService.restore(id);
+  }
 }
